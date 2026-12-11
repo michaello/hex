@@ -992,10 +992,10 @@ final class FullKeyboardView: UIView {
         return KeyboardStripNotice(
             title: suggestion.originalLine,
             detail: suggestion.suggestedLine,
-            button: String(localized: "Use"),
+            button: suggestion.actionTitle,
             dismissible: true,
             scrollsText: true,
-            actionLabel: String(localized: "Use suggestion"),
+            actionLabel: suggestion.actionLabel,
             dismissLabel: String(localized: "Keep original")
         )
     }

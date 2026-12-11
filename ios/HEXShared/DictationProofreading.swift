@@ -17,6 +17,15 @@ nonisolated struct DictationProofreadingSettings {
 struct DictationProofreadingSuggestion: Equatable {
     let original: String
     let suggested: String
+    var copiesSuggestion = false
+
+    var actionTitle: String {
+        copiesSuggestion ? String(localized: "Copy") : String(localized: "Use")
+    }
+
+    var actionLabel: String {
+        copiesSuggestion ? String(localized: "Copy suggestion") : String(localized: "Use suggestion")
+    }
 
     var originalLine: String {
         let text = original.components(separatedBy: .newlines).joined(separator: " ")
@@ -44,15 +53,24 @@ struct DictationProofreadingContext: Equatable {
         selection = target.selectedText ?? ""
     }
 
-    /// Hosts can expose a smaller window after insert, including only the current sentence.
-    /// Require the whole insertion and all available neighboring text to match.
-    func containsInsertion(_ insertion: String, following previous: Self) -> Bool {
-        let replaceable = insertion.drop(while: \.isWhitespace)
+    enum InsertionCoverage {
+        case complete
+        case suffixOnly
+    }
+
+    /// Some hosts expose only the cursor's sentence. A matching suffix can anchor a
+    /// suggestion for copying, but replacing requires the whole insertion.
+    func coverage(of insertion: String, following previous: Self) -> InsertionCoverage? {
         guard self != previous, document != nil, document == previous.document, selection.isEmpty,
-              after == previous.after, !replaceable.isEmpty, before.hasSuffix(replaceable) else { return false }
-        let preceding = before.dropLast(replaceable.count)
-        let expected = previous.before + insertion.prefix(while: \.isWhitespace)
-        return expected.hasSuffix(preceding)
+              after == previous.after, !before.isEmpty else { return nil }
+        let replaceable = insertion.drop(while: \.isWhitespace)
+        guard !replaceable.isEmpty else { return nil }
+        if before.hasSuffix(replaceable) {
+            let preceding = before.dropLast(replaceable.count)
+            let expected = previous.before + insertion.prefix(while: \.isWhitespace)
+            return expected.hasSuffix(preceding) ? .complete : nil
+        }
+        return replaceable.hasSuffix(before) ? .suffixOnly : nil
     }
 
     @MainActor

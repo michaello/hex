@@ -11,7 +11,7 @@ final class KeyboardDictationProofreader {
     private let model: KeyboardViewModel
     private var work: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
-    private var context: DictationProofreadingContext?
+    private var anchor: (context: DictationProofreadingContext, coverage: DictationProofreadingContext.InsertionCoverage)?
     private var insertion: (text: String, previous: DictationProofreadingContext)?
 
     init(target: any KeyboardTextTarget, model: KeyboardViewModel) {
@@ -42,10 +42,14 @@ final class KeyboardDictationProofreader {
             self.timeout?.cancel()
             self.timeout = nil
             self.checkContext()
-            guard let candidate, self.context != nil, DictationProofreadingSettings().isEnabled else {
+            guard let candidate, let anchor = self.anchor, DictationProofreadingSettings().isEnabled else {
                 return self.clear()
             }
-            self.model.dictationProofreading = DictationProofreadingSuggestion(original: original, suggested: candidate)
+            self.model.dictationProofreading = DictationProofreadingSuggestion(
+                original: original,
+                suggested: candidate,
+                copiesSuggestion: anchor.coverage == .suffixOnly
+            )
         }
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
@@ -57,10 +61,10 @@ final class KeyboardDictationProofreader {
     func checkContext() {
         guard let insertion else { return }
         let current = DictationProofreadingContext(target: target)
-        if let context {
-            if current != context { clear() }
-        } else if current.containsInsertion(insertion.text, following: insertion.previous) {
-            context = current
+        if let anchor {
+            if current != anchor.context { clear() }
+        } else if let coverage = current.coverage(of: insertion.text, following: insertion.previous) {
+            anchor = (current, coverage)
         } else if current != insertion.previous {
             clear()
         }
@@ -71,7 +75,7 @@ final class KeyboardDictationProofreader {
         timeout?.cancel()
         work = nil
         timeout = nil
-        context = nil
+        anchor = nil
         insertion = nil
         if model.dictationProofreading != nil { model.dictationProofreading = nil }
     }
@@ -79,10 +83,16 @@ final class KeyboardDictationProofreader {
     func apply(in keyboard: FullKeyboardView?, willReplace: () -> Void) {
         let suggestion = model.dictationProofreading
         let insertion = insertion?.text
-        let insertedAt = context
+        let anchor = anchor
         clear()
-        guard DictationProofreadingSettings().isEnabled, let suggestion, let insertion, let insertedAt,
-              DictationProofreadingContext(target: target) == insertedAt else { return }
+        guard DictationProofreadingSettings().isEnabled, model.hasFullAccess, let suggestion, let insertion, let anchor,
+              DictationProofreadingContext(target: target) == anchor.context else { return }
+        if anchor.coverage == .suffixOnly {
+            UIPasteboard.general.string = suggestion.suggested
+            keyboard?.clipboard.markOwnedCopy()
+            return
+        }
+        let insertedAt = anchor.context
         willReplace()
         let replace = { insertedAt.replace(insertion, with: suggestion.suggested, in: self.target) }
         if let keyboard {

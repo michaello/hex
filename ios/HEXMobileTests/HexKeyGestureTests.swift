@@ -591,11 +591,11 @@ final class TranslationPasteSwitchTests: XCTestCase {
         field.documentIdentifier = UUID()
         field.adjustTextPosition(byCharacterOffset: 3 - field.cursorIndex)
         let previous = DictationProofreadingContext(target: field)
-        XCTAssertFalse(previous.containsInsertion(original, following: previous))
+        XCTAssertNil(previous.coverage(of: original, following: previous))
 
         field.insertText(original)
         let inserted = DictationProofreadingContext(target: field)
-        XCTAssertTrue(inserted.containsInsertion(original, following: previous))
+        XCTAssertEqual(inserted.coverage(of: original, following: previous), .complete)
 
         field.adjustTextPosition(byCharacterOffset: -2)
         XCTAssertNil(inserted.replace(original, with: suggested, in: field))
@@ -611,6 +611,30 @@ final class TranslationPasteSwitchTests: XCTestCase {
         XCTAssertEqual(inserted.replace(original, with: suggested, in: field), suggested + " ")
         XCTAssertEqual(field.text, "Hi! " + suggested + "  Reply below")
         XCTAssertNil(inserted.replace(original, with: suggested, in: field))
+    }
+
+    @MainActor
+    func testProofreadingCanReviewTheWholeDictationWhenTheHostOnlySharesTheLastSentence() {
+        final class SentenceOnlyField: FixtureTextTarget {
+            override var documentContextBeforeInput: String? {
+                super.documentContextBeforeInput?.components(separatedBy: ". ").last
+            }
+        }
+
+        let field = SentenceOnlyField()
+        field.documentIdentifier = UUID()
+        let before = DictationProofreadingContext(target: field)
+        let original = "Let’s meet up at festival? I can meet there at noon. See you there."
+        field.insertText(original)
+        let inserted = DictationProofreadingContext(target: field)
+
+        XCTAssertEqual(inserted.before, "See you there.")
+        XCTAssertEqual(inserted.coverage(of: original, following: before), .suffixOnly)
+        XCTAssertNil(inserted.replace(original, with: "Let’s meet up at the festival?", in: field))
+        XCTAssertEqual(field.text, original)
+
+        field.deleteBackward()
+        XCTAssertNil(DictationProofreadingContext(target: field).coverage(of: original, following: before))
     }
 
     @MainActor
@@ -638,10 +662,14 @@ final class TranslationPasteSwitchTests: XCTestCase {
         XCTAssertTrue(labels.contains(suggestion.suggestedLine))
         try XCTUnwrap(visibleControls(in: view).first { $0.accessibilityLabel == "Use suggestion" })
             .sendActions(for: .touchUpInside)
+        model.dictationProofreading?.copiesSuggestion = true
+        view.refreshStrip()
+        try XCTUnwrap(visibleControls(in: view).first { $0.accessibilityLabel == "Copy suggestion" })
+            .sendActions(for: .touchUpInside)
         try XCTUnwrap(visibleControls(in: view).first { $0.accessibilityLabel == "Keep original" })
             .sendActions(for: .touchUpInside)
         view.refreshStrip()
-        XCTAssertEqual(actions, ["apply", "dismiss"])
+        XCTAssertEqual(actions, ["apply", "apply", "dismiss"])
         XCTAssertFalse(visibleLabels(in: view).contains(suggestion.suggestedLine))
     }
 

@@ -23,7 +23,7 @@ struct KeyboardProofreadingReview: View {
             Button {
                 model.onApplyDictationProofreading?()
             } label: {
-                Text("Use")
+                Text(verbatim: suggestion.actionTitle)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.textBase)
                     .padding(.horizontal, 11)
@@ -31,7 +31,7 @@ struct KeyboardProofreadingReview: View {
                     .background(palette.chipActiveFill, in: Capsule())
             }
             .buttonStyle(TopBarChipButtonStyle())
-            .accessibilityLabel("Use suggestion")
+            .accessibilityLabel(Text(verbatim: suggestion.actionLabel))
 
             Button {
                 model.onDismissDictationProofreading?()
