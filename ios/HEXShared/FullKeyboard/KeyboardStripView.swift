@@ -264,7 +264,7 @@ final class KeyboardStripView: UIView {
 
         if fullAccessHint, fullAccessHintView == nil { _ = makeFullAccessHintView() }
         if let hint = fullAccessHintView { show(hint, fullAccessHint) }
-        if let notice, noticeView == nil { _ = makeNoticeView() }
+        if notice != nil, noticeView == nil { _ = makeNoticeView() }
         if let notice { noticeView?.show(notice) }
         if let noticeView { show(noticeView, notice != nil && !fullAccessHint) }
         let showsHint = fullAccessHint || notice != nil
@@ -865,6 +865,9 @@ struct KeyboardStripNotice: Equatable {
     let button: String
     /// An ✕ at the end away from the chip that puts the notice away for good (`onDismissNotice`).
     var dismissible = false
+    var scrollsText = false
+    var actionLabel: String? = nil
+    var dismissLabel: String? = nil
 }
 
 /// What the Hex key shows without Full Access: dictation needs Allow Full Access, where to
@@ -884,6 +887,7 @@ final class FullAccessHintView: UIView {
 
     private let titleLabel = UILabel()
     private let pathLabel = UILabel()
+    private let textScroll = UIScrollView()
     private let openButton = UIButton(type: .custom)
     /// A dismissible notice's ✕, drawn as Home's cards draw theirs, its touch area the notice's
     /// height and `dismissWidth` wide at the end away from the chip, so a miss lands on the words.
@@ -898,6 +902,9 @@ final class FullAccessHintView: UIView {
         pathLabel.text = Self.path
         pathLabel.font = .systemFont(ofSize: 11.5)
         pathLabel.accessibilityLabel = Self.spokenPath
+        textScroll.isHidden = true
+        textScroll.showsHorizontalScrollIndicator = false
+        addSubview(textScroll)
         for label in [titleLabel, pathLabel] {
             label.adjustsFontSizeToFitWidth = true
             label.minimumScaleFactor = 0.8
@@ -940,6 +947,14 @@ final class FullAccessHintView: UIView {
         titleLabel.numberOfLines = notice.detail.isEmpty ? 2 : 1
         pathLabel.text = notice.detail
         pathLabel.accessibilityLabel = nil
+        textScroll.isHidden = !notice.scrollsText
+        let textContainer = notice.scrollsText ? textScroll : self
+        for label in [titleLabel, pathLabel] where label.superview !== textContainer {
+            textContainer.addSubview(label)
+        }
+        textScroll.setContentOffset(.zero, animated: false)
+        dismissButton.accessibilityLabel = notice.dismissLabel ?? String(localized: "Dismiss")
+        openButton.accessibilityLabel = notice.actionLabel
         var open = openButton.configuration
         open?.title = notice.button
         openButton.configuration = open
@@ -982,8 +997,17 @@ final class FullAccessHintView: UIView {
         // Two lines, even above and below the strip's words' line.
         let lineHeight: CGFloat = min(16, (bounds.height + 1) / 2)
         let top = (bounds.height - 2 * lineHeight) / 2
-        titleLabel.frame = CGRect(x: textX, y: top, width: textWidth, height: lineHeight)
-        pathLabel.frame = CGRect(x: textX, y: top + lineHeight, width: textWidth, height: lineHeight)
+        if textScroll.isHidden {
+            titleLabel.frame = CGRect(x: textX, y: top, width: textWidth, height: lineHeight)
+            pathLabel.frame = CGRect(x: textX, y: top + lineHeight, width: textWidth, height: lineHeight)
+        } else {
+            textScroll.frame = CGRect(x: textX, y: 0, width: textWidth, height: bounds.height)
+            let limit = CGSize(width: CGFloat.greatestFiniteMagnitude, height: lineHeight)
+            let width = max(textWidth, titleLabel.sizeThatFits(limit).width, pathLabel.sizeThatFits(limit).width)
+            textScroll.contentSize = CGSize(width: ceil(width), height: bounds.height)
+            titleLabel.frame = CGRect(x: 0, y: top, width: ceil(width), height: lineHeight)
+            pathLabel.frame = CGRect(x: 0, y: top + lineHeight, width: ceil(width), height: lineHeight)
+        }
     }
 }
 

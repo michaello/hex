@@ -68,7 +68,7 @@ private struct GlobeKeyRepresentable: UIViewRepresentable {
     }
 }
 
-private struct KeyboardChromePalette {
+struct KeyboardChromePalette {
     let isDark: Bool
     let isHosted: Bool
 
@@ -197,7 +197,7 @@ private struct TopBarTriggerButtonStyle: ButtonStyle {
 }
 
 /// A tray chip: its capsule keeps its size and the row's tap area surrounds it.
-private struct TopBarChipButtonStyle: ButtonStyle {
+struct TopBarChipButtonStyle: ButtonStyle {
     /// The row's side inset, owned by the first chip in a tray.
     var leadingHitInset: CGFloat = 0
 
@@ -617,35 +617,38 @@ struct KeyboardSurfaceView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(hexMarkLabel)
 
-            // The mark's tap area reaches past its pill into this group's slot: the
-            // outdent keeps the badge and the status where they were.
-            HStack(spacing: 8) {
-                if let target = model.translatingTo {
-                    TranslationBadge(target: target, palette: p)
+            if !isStageActive, barNote == nil, let suggestion = model.dictationProofreading {
+                KeyboardProofreadingReview(suggestion: suggestion, palette: p, model: model)
+                    .padding(.trailing, TopBarMetrics.sideInset)
+            } else {
+                HStack(spacing: 8) {
+                    if let target = model.translatingTo {
+                        TranslationBadge(target: target, palette: p)
+                    }
+
+                    leadingAccessory(palette: p)
+                }
+                .padding(.leading, -TopBarMetrics.hexMarkOverlap)
+
+                Spacer(minLength: 4)
+
+                if showsPasteDictation {
+                    pasteDictationChip(palette: p)
+                    Spacer(minLength: 4)
                 }
 
-                leadingAccessory(palette: p)
-            }
-            .padding(.leading, -TopBarMetrics.hexMarkOverlap)
+                // A note (the translation's, or why a dictation tap can't dictate here) takes the
+                // bar's width with Open Hex and ✕ for its few seconds.
+                if let note = barNote {
+                    noteActions(note, palette: p)
+                } else if model.showsLanguageSwitch || model.showsTranslationSwitch {
+                    languageTrigger(palette: p)
+                }
 
-            Spacer(minLength: 4)
-
-            if showsPasteDictation {
-                pasteDictationChip(palette: p)
-                Spacer(minLength: 4)
-            }
-
-            // A note (the translation's, or why a dictation tap can't dictate here) takes the
-            // bar's width with Open Hex and ✕ for its few seconds.
-            if let note = barNote {
-                noteActions(note, palette: p)
-            } else if model.showsLanguageSwitch || model.showsTranslationSwitch {
-                languageTrigger(palette: p)
-            }
-
-            if barNote == nil {
-                styleTrigger(palette: p)
-                    .hexTrayReveal(model.hasFullAccess, reduceMotion: reduceMotion, offsetY: 0)
+                if barNote == nil {
+                    styleTrigger(palette: p)
+                        .hexTrayReveal(model.hasFullAccess, reduceMotion: reduceMotion, offsetY: 0)
+                }
             }
         }
         .frame(height: TopBarMetrics.height)

@@ -327,6 +327,9 @@ final class KeyboardViewModel: ObservableObject {
     /// the keyboard came back in another field): the full keyboard's strip and the dictation
     /// bar's top row offer Paste dictation, which calls `onPasteDictation`.
     @Published var offeredDictation: String?
+    @Published var dictationProofreading: DictationProofreadingSuggestion?
+    var onApplyDictationProofreading: (() -> Void)?
+    var onDismissDictationProofreading: (() -> Void)?
     /// Where an offered dictation stopped when the keyboard closed during it, said beside
     /// Paste dictation for a few seconds (`showStoppedNote`).
     @Published private(set) var offeredDictationStoppedAfter: TimeInterval?

@@ -490,6 +490,7 @@ enum SettingsSnapshotFixture {
         LanguageSettings().dictationFollowsKeyboard = on
         CleanupTaggerSettings().isEnabled = on
         AppleIntelligenceCleanupSettings().isEnabled = false
+        DictationProofreadingSettings().isEnabled = false
         CustomVocabularySettings().isEnabled = on
         CustomVocabularySettings().terms = on ? ["OpenCode", "SwiftUI", "TestFlight"] : []
         DictationTranslationSettings().isEnabled = on

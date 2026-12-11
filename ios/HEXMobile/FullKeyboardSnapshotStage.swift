@@ -69,6 +69,7 @@ struct FullKeyboardSnapshotStage: View {
     }
 
     private var draft: String {
+        if state == "strip-proofreading" { return "Let’s meet up at festival?" }
         switch Self.layout {
         case .swedish:
             return switch state {
@@ -431,6 +432,12 @@ private struct FullKeyboardFixture: UIViewRepresentable {
             case "strip-code":
                 view.stripView.update(suggestions: [], showsUndo: false, statusText: nil, clipboard: .code(canPaste: true))
             #if DEBUG
+            case "strip-proofreading":
+                model.dictationProofreading = DictationProofreadingSuggestion(
+                    original: "Let’s meet up at festival?",
+                    suggested: "Let’s meet up at the festival?"
+                )
+                view.refreshStrip()
             case "strip-stopped":
                 // What's new's picture: a dictation the screen lock cut short, offered with Paste.
                 model.offeredDictation = "should be home by 7:30. Start without me."

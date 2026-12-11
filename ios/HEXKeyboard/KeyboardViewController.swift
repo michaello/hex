@@ -63,6 +63,7 @@ final class KeyboardViewController: UIInputViewController {
     private var pendingHostContext: DispatchWorkItem?
     /// Hides the translation note (`showTranslationNote`).
     private var translationNoteWork: DispatchWorkItem?
+    private lazy var proofreader = KeyboardDictationProofreader(target: documentTarget, model: viewModel)
     /// How long the note that a dictation went in as spoken stays up.
     static let translationNoteDuration: TimeInterval = 8
     private var isShown = false
@@ -259,6 +260,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        proofreader.clear()
         bridge.recordKeyboardHidden(at: Date().timeIntervalSince1970)
         switchGuess.keyboardHid(in: currentDocument, at: Date().timeIntervalSince1970)
         KeyboardNeuralLM.shared.clearPrefetch()
@@ -296,6 +298,7 @@ final class KeyboardViewController: UIInputViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         memoryWarned = true
+        proofreader.clear()
         // First: it is the cheapest of the keyboard's models to load again.
         KeyboardNeuralLM.shared.handleMemoryWarning()
         fullKeyboard?.handleMemoryWarning()
@@ -374,6 +377,7 @@ final class KeyboardViewController: UIInputViewController {
         fullKeyboard?.textDidChange()
         liveTyping.checkSent()
         observeDictationEdits(fromKeys: false)
+        proofreader.checkContext()
         noteHostTextChange()
     }
 
@@ -381,6 +385,7 @@ final class KeyboardViewController: UIInputViewController {
     /// the cursor commits, as its text is already in the field.
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        proofreader.checkContext()
         fullKeyboard?.engine.commitHangulIfHostMoved()
     }
 
@@ -549,6 +554,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func observeDictationEdits(fromKeys: Bool) {
+        if fromKeys { proofreader.clear() }
         guard dictationEdits.isTracking || logDictationEdits.isTracking else { return }
         let context = editContext
         if logDictationEdits.isTracking { logDictationEdits.observe(context, fromKeys: fromKeys) }
@@ -649,6 +655,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func retireSupersededKeyboard() {
+        proofreader.clear()
         autoStartPending = false
         if dictationEdits.isTracking { dictationEdits.finish(nil) }
         TypingJournal.sharedIfEnabled()?.flush()
@@ -723,6 +730,14 @@ final class KeyboardViewController: UIInputViewController {
         liveTyping.willSend = { [weak self] in self?.localDictation.holdForSend() }
         liveTyping.didSettleSend = { [weak self] sent in self?.liveWordsSent(sent) }
         viewModel.onPasteDictation = { [weak self] in self?.pasteOfferedDictation() }
+        viewModel.onApplyDictationProofreading = { [weak self] in
+            guard let self, self.isShown else { return }
+            self.proofreader.apply(in: self.fullKeyboard) {
+                self.dictationEdits.finish(self.editContext)
+                self.logDictationEdits.finish(self.editContext)
+            }
+        }
+        viewModel.onDismissDictationProofreading = { [weak self] in self?.proofreader.clear() }
         viewModel.onDictateTap = { [weak self] in self?.startWarmDictation() }
         viewModel.onHexKeyPress = { [weak self] at in self?.hexKeyPressed(at: at) }
         viewModel.onHexKeyAbandon = { [weak self] in self?.localDictation.discard() }
@@ -798,6 +813,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.typingLog?.context("space")
         }
         viewModel.onMoveCursor = { [weak self] offset in
+            self?.proofreader.clear()
             self?.typingLog?.edit("cursor", [
                 TypingLogField("offset", .int(offset)),
                 TypingLogField("src", .string("bar")),
@@ -1000,6 +1016,7 @@ final class KeyboardViewController: UIInputViewController {
         syncLocalDictationAvailability(access: effectiveFullAccess)
 
         guard effectiveFullAccess else {
+            proofreader.clear()
             localDictation.endWarmDucking()
             viewModel.applyBridgeState(
                 hasFullAccess: false,
@@ -1065,6 +1082,7 @@ final class KeyboardViewController: UIInputViewController {
         )
 
         if viewModel.stagePhase == .starting || viewModel.stagePhase == .recording || viewModel.stagePhase == .transcribing {
+            if !insertedResult { proofreader.clear() }
             closeBarEmojiPanel()
         }
         refreshColdStartURL(now: now, force: false)
@@ -1196,6 +1214,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if logDictationEdits.isTracking {
             logDictationEdits.finish(context)
         }
+        let beforeProofreading = proofreader.prepare(signed: isSigned, memoryWarned: memoryWarned)
         textDocumentProxy.insertText(insertion)
         fullKeyboard?.didInsertDictation(insertion, before: context.before ?? "", after: context.after ?? "")
         typingLog?.dictation(
@@ -1213,6 +1232,7 @@ final class KeyboardViewController: UIInputViewController {
             recordClipboardDictationIfEnabled(transcript)
         }
         showTranslationNote(translationFailure)
+        if let beforeProofreading { proofreader.start(insertion, following: beforeProofreading) }
     }
 
     private func recordClipboardDictationIfEnabled(_ text: String) {

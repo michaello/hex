@@ -584,6 +584,68 @@ final class TranslationPasteSwitchTests: XCTestCase {
     }
 
     @MainActor
+    func testProofreadingOnlyReplacesAnUnchangedInsertion() throws {
+        let original = " Let’s meet up at festival? "
+        let suggested = "Let’s meet up at the festival?"
+        let field = FixtureTextTarget(text: "Hi! Reply below")
+        field.documentIdentifier = UUID()
+        field.adjustTextPosition(byCharacterOffset: 3 - field.cursorIndex)
+        let previous = DictationProofreadingContext(target: field)
+        XCTAssertFalse(previous.containsInsertion(original, following: previous))
+
+        field.insertText(original)
+        let inserted = DictationProofreadingContext(target: field)
+        XCTAssertTrue(inserted.containsInsertion(original, following: previous))
+
+        field.adjustTextPosition(byCharacterOffset: -2)
+        XCTAssertNil(inserted.replace(original, with: suggested, in: field))
+        field.adjustTextPosition(byCharacterOffset: 2)
+        field.selectedText = "festival"
+        XCTAssertNil(inserted.replace(original, with: suggested, in: field))
+        field.selectedText = nil
+        field.documentIdentifier = UUID()
+        XCTAssertNil(inserted.replace(original, with: suggested, in: field))
+        field.documentIdentifier = previous.document
+        XCTAssertEqual(field.text, "Hi!" + original + " Reply below")
+
+        XCTAssertEqual(inserted.replace(original, with: suggested, in: field), suggested + " ")
+        XCTAssertEqual(field.text, "Hi! " + suggested + "  Reply below")
+        XCTAssertNil(inserted.replace(original, with: suggested, in: field))
+    }
+
+    @MainActor
+    func testProofreadingStripShowsBothVersionsAndRoutesActions() throws {
+        let model = KeyboardViewModel()
+        model.applyBridgeState(
+            hasFullAccess: true, snapshot: .offline, isModelInstalled: true, style: .polished,
+            now: 0, clearPending: false, animated: false
+        )
+        let view = FullKeyboardView(model: model, target: FixtureTextTarget())
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: 262)
+        let suggestion = DictationProofreadingSuggestion(original: "Meet at festival?", suggested: "Meet at the festival?")
+        model.dictationProofreading = suggestion
+        var actions: [String] = []
+        model.onApplyDictationProofreading = { actions.append("apply") }
+        model.onDismissDictationProofreading = {
+            actions.append("dismiss")
+            model.dictationProofreading = nil
+        }
+        view.refreshStrip()
+        view.layoutIfNeeded()
+
+        let labels = visibleLabels(in: view)
+        XCTAssertTrue(labels.contains(suggestion.originalLine))
+        XCTAssertTrue(labels.contains(suggestion.suggestedLine))
+        try XCTUnwrap(visibleControls(in: view).first { $0.accessibilityLabel == "Use suggestion" })
+            .sendActions(for: .touchUpInside)
+        try XCTUnwrap(visibleControls(in: view).first { $0.accessibilityLabel == "Keep original" })
+            .sendActions(for: .touchUpInside)
+        view.refreshStrip()
+        XCTAssertEqual(actions, ["apply", "dismiss"])
+        XCTAssertFalse(visibleLabels(in: view).contains(suggestion.suggestedLine))
+    }
+
+    @MainActor
     func testRecordingBarButtonsMeet44PointHitTargetsWithNeutralGap() throws {
         for onLeft in [false, true] {
             let panel = HexKeyRecordingPanel(loudness: { -62 })

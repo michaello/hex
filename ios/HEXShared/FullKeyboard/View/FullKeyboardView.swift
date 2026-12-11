@@ -246,6 +246,10 @@ final class FullKeyboardView: UIView {
                 self.model.onPasteDictation?()
                 return self.refreshStrip()
             }
+            if self.translationNotice == nil, self.proofreadingNotice != nil {
+                self.model.onApplyDictationProofreading?()
+                return
+            }
             if self.modelNotice != nil { return self.openHexForModel() }
             self.model.onOpenURL?(KeyboardLaunchRequest.translationSettings.url)
         }
@@ -947,7 +951,8 @@ final class FullKeyboardView: UIView {
             statusText: status,
             clipboard: clipboardOffer,
             fullAccessHint: showsFullAccessHint && !model.hasFullAccess,
-            notice: dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice ?? modelNotice,
+            notice: dictationBlockNotice ?? allowPasteNotice ?? vocabularyNotice ?? stoppedNotice
+                ?? translationNotice ?? proofreadingNotice ?? modelNotice,
             showsClipboardHistory: showsClipboardHistoryInStrip
         )
     }
@@ -975,7 +980,24 @@ final class FullKeyboardView: UIView {
             model.onDismissTranslationNote?()
             return
         }
+        if (allowPasteNotice ?? vocabularyNotice ?? stoppedNotice ?? translationNotice) == nil, proofreadingNotice != nil {
+            model.onDismissDictationProofreading?()
+            return
+        }
         dismissModelNotice()
+    }
+
+    private var proofreadingNotice: KeyboardStripNotice? {
+        guard model.hasFullAccess, let suggestion = model.dictationProofreading else { return nil }
+        return KeyboardStripNotice(
+            title: suggestion.originalLine,
+            detail: suggestion.suggestedLine,
+            button: String(localized: "Use"),
+            dismissible: true,
+            scrollsText: true,
+            actionLabel: String(localized: "Use suggestion"),
+            dismissLabel: String(localized: "Keep original")
+        )
     }
 
     /// A dictation the keyboard closing cut short: where it stopped, why, and Paste.

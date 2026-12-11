@@ -162,6 +162,18 @@ struct ExperimentsSettingsPage: View {
             SettingsDivider()
 
             SettingsToggleRow(
+                title: String(localized: "Proofread dictation"),
+                detail: cleanupAvailability.reason ?? String(localized: "Compare your dictation with an on-device grammar suggestion above the keys."),
+                isOn: toggleBinding(
+                    { DictationProofreadingSettings().isEnabled },
+                    { DictationProofreadingSettings().isEnabled = $0 }
+                )
+            )
+            .disabled(!cleanupAvailability.isAvailable)
+
+            SettingsDivider()
+
+            SettingsToggleRow(
                 title: String(localized: "14-language speech model"),
                 detail: String(localized: "On-device speech model for 14 languages including Arabic, Chinese, Japanese, Korean, Vietnamese, and Greek, with automatic language detection (~418 MB on Wi-Fi)."),
                 isOn: toggleBinding(
