@@ -614,6 +614,20 @@ final class TranslationPasteSwitchTests: XCTestCase {
     }
 
     @MainActor
+    func testProofreadingAcceptsSmartPunctuationInsertedByTheHost() {
+        let field = FixtureTextTarget()
+        field.documentIdentifier = UUID()
+        let before = DictationProofreadingContext(target: field)
+        let dictated = "Let's meet up at festival?"
+        field.insertText("Let’s meet up at festival?")
+        let inserted = DictationProofreadingContext(target: field)
+
+        XCTAssertEqual(inserted.coverage(of: dictated, following: before), .complete)
+        XCTAssertEqual(inserted.replace(dictated, with: "Let’s meet up at the festival?", in: field), "Let’s meet up at the festival?")
+        XCTAssertEqual(field.text, "Let’s meet up at the festival?")
+    }
+
+    @MainActor
     func testProofreadingCanReviewTheWholeDictationWhenTheHostOnlySharesTheLastSentence() {
         final class SentenceOnlyField: FixtureTextTarget {
             override var documentContextBeforeInput: String? {

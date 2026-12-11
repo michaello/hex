@@ -12,7 +12,7 @@ final class KeyboardDictationProofreader {
     private var work: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
     private var anchor: (context: DictationProofreadingContext, coverage: DictationProofreadingContext.InsertionCoverage)?
-    private var insertion: (text: String, previous: DictationProofreadingContext)?
+    private var insertion: (text: String, previous: DictationProofreadingContext, settlesBy: ContinuousClock.Instant)?
 
     init(target: any KeyboardTextTarget, model: KeyboardViewModel) {
         self.target = target
@@ -33,7 +33,7 @@ final class KeyboardDictationProofreader {
     func start(_ text: String, following previous: DictationProofreadingContext) {
         let original = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard previous.document != nil, !original.isEmpty, original.count <= Self.maximumCharacters else { return }
-        insertion = (text, previous)
+        insertion = (text, previous, .now + .milliseconds(500))
         checkContext()
         guard insertion != nil else { return }
         work = Task { [weak self] in
@@ -42,7 +42,8 @@ final class KeyboardDictationProofreader {
             self.timeout?.cancel()
             self.timeout = nil
             self.checkContext()
-            guard let candidate, let anchor = self.anchor, DictationProofreadingSettings().isEnabled else {
+            guard let candidate, let anchor = self.anchor, DictationProofreadingSettings().isEnabled,
+                  DictationProofreadingContext(target: self.target) == anchor.context else {
                 return self.clear()
             }
             self.model.dictationProofreading = DictationProofreadingSuggestion(
@@ -66,7 +67,12 @@ final class KeyboardDictationProofreader {
         } else if let coverage = current.coverage(of: insertion.text, following: insertion.previous) {
             anchor = (current, coverage)
         } else if current != insertion.previous {
-            clear()
+            // The host can show intermediate text before its proxy catches up to insertText.
+            guard current.document == insertion.previous.document, current.selection.isEmpty,
+                  ContinuousClock.now < insertion.settlesBy else {
+                clear()
+                return
+            }
         }
     }
 

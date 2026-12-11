@@ -62,21 +62,24 @@ struct DictationProofreadingContext: Equatable {
     /// suggestion for copying, but replacing requires the whole insertion.
     func coverage(of insertion: String, following previous: Self) -> InsertionCoverage? {
         guard self != previous, document != nil, document == previous.document, selection.isEmpty,
-              after == previous.after, !before.isEmpty else { return nil }
-        let replaceable = insertion.drop(while: \.isWhitespace)
+              SmartPunctuation.plain(after) == SmartPunctuation.plain(previous.after),
+              !before.isEmpty else { return nil }
+        let replaceable = SmartPunctuation.plain(String(insertion.drop(while: \.isWhitespace)))
         guard !replaceable.isEmpty else { return nil }
-        if before.hasSuffix(replaceable) {
-            let preceding = before.dropLast(replaceable.count)
-            let expected = previous.before + insertion.prefix(while: \.isWhitespace)
+        let shownBefore = SmartPunctuation.plain(before)
+        if shownBefore.hasSuffix(replaceable) {
+            let preceding = shownBefore.dropLast(replaceable.count)
+            let expected = SmartPunctuation.plain(previous.before + insertion.prefix(while: \.isWhitespace))
             return expected.hasSuffix(preceding) ? .complete : nil
         }
-        return replaceable.hasSuffix(before) ? .suffixOnly : nil
+        return replaceable.hasSuffix(shownBefore) ? .suffixOnly : nil
     }
 
     @MainActor
     func replace(_ original: String, with suggestion: String, in target: any KeyboardTextTarget) -> String? {
         let replaceable = original.drop(while: \.isWhitespace)
-        guard !replaceable.isEmpty, Self(target: target) == self, before.hasSuffix(replaceable) else { return nil }
+        guard !replaceable.isEmpty, Self(target: target) == self,
+              SmartPunctuation.plain(before).hasSuffix(SmartPunctuation.plain(String(replaceable))) else { return nil }
         let trailing = original.reversed().prefix(while: \.isWhitespace).reversed()
         let replacement = suggestion + String(trailing)
         for _ in replaceable { target.deleteBackward() }

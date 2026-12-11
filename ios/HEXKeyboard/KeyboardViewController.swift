@@ -1082,7 +1082,7 @@ final class KeyboardViewController: UIInputViewController {
         )
 
         if viewModel.stagePhase == .starting || viewModel.stagePhase == .recording || viewModel.stagePhase == .transcribing {
-            if !insertedResult { proofreader.clear() }
+            if !insertedResult, viewModel.stagePhase != .transcribing { proofreader.clear() }
             closeBarEmojiPanel()
         }
         refreshColdStartURL(now: now, force: false)
