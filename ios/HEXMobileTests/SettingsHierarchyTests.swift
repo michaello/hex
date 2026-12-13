@@ -31,17 +31,28 @@ final class SettingsHierarchyTests: XCTestCase {
     @MainActor
     func testCorrectionStrengthPreservesExistingSwitchAndSwipePreference() {
         let settings = FullKeyboardSettings(defaults: defaults)
-        XCTAssertEqual(settings.correctionStrength, .standard)
+        XCTAssertEqual(FullKeyboardSettings(defaults: nil).correctionStrength, 75)
+        XCTAssertEqual(settings.correctionStrength, 75)
+        defaults.set(true, forKey: "settings.keyboardLightCorrections")
+        XCTAssertEqual(settings.correctionStrength, 25)
         settings.autocorrect = false
-        XCTAssertEqual(settings.correctionStrength, .off)
+        XCTAssertEqual(settings.correctionStrength, 0)
         settings.swipeTyping = true
-        for level in [FullKeyboardSettings.CorrectionStrength.light, .standard, .off] {
+        for level in [1, 25, 41, 50, 75, 98, 100, 0] {
             settings.correctionStrength = level
             let keyboard = FullKeyboardSettings(defaults: defaults)
             XCTAssertEqual(keyboard.correctionStrength, level)
-            XCTAssertEqual(keyboard.autocorrect, level != .off)
+            XCTAssertEqual(keyboard.autocorrect, level > 0)
             XCTAssertTrue(keyboard.swipeTyping)
         }
+        settings.autocorrect = true
+        XCTAssertEqual(settings.correctionStrength, 100)
+        settings.correctionStrength = -1
+        XCTAssertEqual(settings.correctionStrength, 0)
+        settings.correctionStrength = 101
+        XCTAssertEqual(settings.correctionStrength, 100)
+        defaults.set("invalid", forKey: "settings.keyboardCorrectionStrength")
+        XCTAssertEqual(settings.correctionStrength, 25)
     }
 
     func testLiveDictationModeMapsCleanlyToExistingSettingsKeys() {

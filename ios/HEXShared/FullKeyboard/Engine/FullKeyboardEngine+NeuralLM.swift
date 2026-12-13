@@ -169,7 +169,8 @@ extension FullKeyboardEngine {
                   !candidates.contains(where: { $0.text == text }),
                   !retroactiveRepair.isSuppressed(wrong: finished.text, right: text),
                   autocorrect.mayOffer(raw, after: finished.previous) else { return }
-            candidates.append(.init(text: text, touch: touch, margin: margin))
+            let penalty = finished.isSwipe ? 0 : autocorrect.contextPenalty
+            candidates.append(.init(text: text, touch: touch, margin: margin + penalty))
         }
         let plain = TypingDecoder.withoutAccents(finished.text.lowercased())
         for candidate in finished.candidates {

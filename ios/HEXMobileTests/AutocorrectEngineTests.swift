@@ -2472,7 +2472,7 @@ final class AutocorrectEngineTests: XCTestCase {
 
     func testConservativeCorrectionsKeepShorthandAndFixCommonTypos() throws {
         try useDecoder()
-        engine.autocorrect.conservativeCorrections = true
+        engine.autocorrect.correctionStrength = 25
         engine.autocorrect.loadLexiconEntries([("omw", "On my way!")])
         for word in ["gon", "cus", "etc"] {
             typeWord(word)
@@ -2487,16 +2487,41 @@ final class AutocorrectEngineTests: XCTestCase {
 
     func testLightCorrectsDisplacedLettersInCommonWords() throws {
         try useDecoder()
-        engine.autocorrect.conservativeCorrections = true
+        engine.autocorrect.correctionStrength = 25
         typeWord("beaucse")
         XCTAssertTrue(engine.suggestions.contains { $0.willAutoReplace && $0.replacement == "because" })
         typeWord(" becasue poeple Beaucse ")
         XCTAssertEqual(target.text, "because because people Because ")
     }
 
+    func testLightRecognizesNewTyposWithoutAPresetSpelling() throws {
+        engine.autocorrect.correctionStrength = 25
+        try useDecoder()
+        for (typed, expected) in [("definitley", "definitely"), ("tomororw", "tomorrow")] {
+            XCTAssertNil(AutocorrectEngine.unambiguousFixes[typed])
+            typeWord(typed + " ")
+            XCTAssertTrue(target.text.hasSuffix(expected + " "), target.text)
+        }
+    }
+
+    func testSliderReevaluatesCurrentTapsAndRespectsExplicitKeeps() throws {
+        try useDecoder()
+        let ac = engine.autocorrect
+        ac.correctionStrength = 25
+        typeWord("tge")
+        XCTAssertFalse(engine.suggestions.contains { $0.willAutoReplace })
+        XCTAssertTrue(engine.suggestions.contains { $0.replacement == "the" })
+        ac.correctionStrength = 100
+        engine.refreshSuggestions()
+        XCTAssertTrue(engine.suggestions.contains { $0.replacement == "the" && $0.willAutoReplace })
+        ac.suppressAndKeep("tge")
+        tap(.space)
+        XCTAssertEqual(target.text, "tge ")
+    }
+
     func testConservativeCorrectionsLeaveContextualGuessesToTheUser() throws {
         engine.letterOdds = try XCTUnwrap(TypingDecoderModel.bundled("en"))
-        engine.autocorrect.conservativeCorrections = true
+        engine.autocorrect.correctionStrength = 25
         typeWord("well see ")
         XCTAssertEqual(target.text, "well see ")
     }

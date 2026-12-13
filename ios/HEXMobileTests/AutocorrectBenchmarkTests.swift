@@ -18,7 +18,7 @@ final class AutocorrectBenchmarkTests: XCTestCase {
         KeyboardLanguage.systemMajorVersion = savedMajorVersion
     }
 
-    private struct RNG {
+    private struct RNG: RandomNumberGenerator {
         private var state: UInt64
         init(seed: UInt64) { self.state = seed }
         mutating func next() -> UInt64 {
@@ -77,6 +77,94 @@ final class AutocorrectBenchmarkTests: XCTestCase {
         guard !sorted.isEmpty else { return 0 }
         let idx = min(sorted.count - 1, max(0, Int((Double(sorted.count - 1) * p).rounded())))
         return sorted[idx]
+    }
+
+    /// TEST_RUNNER_HEX_STRENGTH_BENCH=1 runs identical, centered taps at each strength.
+    /// Measure the space decision directly so no earlier example teaches the next one.
+    func testCorrectionStrengthBenchmark() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["HEX_STRENGTH_BENCH"] == "1")
+        let model = try XCTUnwrap(TypingDecoderModel.bundled("en"))
+        let keys = try XCTUnwrap(TypingDecoder.Keys(layout: KeyboardLayout(width: 402)))
+        let checker = SystemTextChecker()
+        checker.warmUp()
+        let words = (0..<model.wordCount)
+            .filter { (5...11).contains(model.length($0)) && model.unigramCost($0) < 12 }
+            .map { model.word($0) }
+            .filter { word in word.allSatisfy { $0.isASCII && $0.isLowercase && keys.centres[$0] != nil } }
+
+        // Sample from the bundled vocabulary. Exclude edits that produce another word,
+        // a duplicate input or an explicit correction in the shipping spelling table.
+        var rng = RNG(seed: 0x5354_5245_4E47_5448)
+        var seen = Set<String>()
+        var typos: [(typed: String, expected: String)] = []
+        let neighbors = Dictionary(uniqueKeysWithValues: zip("qwertyuiopasdfghjklzxcvbnm", "wertyuioposdfghjklkxcvbnmn"))
+        var clean: [String] = []
+        for word in words.shuffled(using: &rng) where checker.isWordValid(word) {
+            if clean.count < 512 { clean.append(word) }
+            var letters = Array(word)
+            let i = 1 + Int(rng.next() % UInt64(letters.count - 3))
+            switch typos.count % 5 {
+            case 0: letters.swapAt(i, i + 1)
+            case 1: letters.remove(at: i)
+            case 2: letters.insert(letters[i], at: i)
+            case 3:
+                let moved = letters.remove(at: i)
+                letters.insert(moved, at: i + 2)
+            default: letters[i] = try XCTUnwrap(neighbors[letters[i]])
+            }
+            let typo = String(letters)
+            guard model.index(of: typo) == nil, AutocorrectEngine.unambiguousFixes[typo] == nil,
+                  !checker.isWordValid(typo), seen.insert(typo).inserted else { continue }
+            typos.append((typo, word))
+            if typos.count == 2_050 { break }
+        }
+        XCTAssertEqual(typos.count, 2_050)
+        let shorthand = """
+            gon cus etc idk tbh imo rn ngl brb btw smh lmk nvm omg lol afk fyi irl jk dm
+            ppl tmr tmrw msg cuz bc wya wyd dw ik mb sry thx pls def prob asap gtg rly gonna
+            omw atm fwiw ttyl hbu tho iirc fr yh bday nt yt tldr smth fomo grats tyvm abt wdym ikr
+            """.split(whereSeparator: \.isWhitespace).map(String.init)
+        let contexts = ["", "i ", "you ", "and "]
+        var previousFixed = 0
+        for strength in [25, 50, 75, 100] {
+            let ac = AutocorrectEngine(checker: checker, learnedWords: LearnedWordsStore(defaults: nil))
+            ac.decoder = TypingDecoder(model: model)
+            ac.decoderKeys = keys
+            ac.correctionStrength = strength
+            func result(_ token: String, after prefix: String = "") -> String {
+                ac.decoderTaps = token.compactMap { keys.centres[$0] }
+                let fix = ac.replacementOnSpace(beforeInput: prefix + token, field: .text, autocorrectionType: .default)
+                return Self.normalize(fix?.replacement ?? token)
+            }
+            var fixed = 0, wrong = 0, replaced = 0
+            var substitutions = Set<String>()
+            for prefix in contexts {
+                for token in shorthand {
+                    let output = result(token, after: prefix)
+                    if output != token {
+                        replaced += 1
+                        substitutions.insert("\(token) -> \(output)")
+                    }
+                }
+            }
+            print("HEX-SHORTHAND strength=\(strength) \(substitutions.sorted())")
+            for pair in typos {
+                let actual = result(pair.typed)
+                if actual == pair.expected { fixed += 1 }
+                else if actual != pair.typed { wrong += 1 }
+            }
+            let cleanFP = clean.filter { result($0) != $0 }.count
+            print("HEX-BENCH-STRENGTH strength=\(strength) fixed=\(fixed)/\(typos.count) wrong=\(wrong) "
+                + "shorthandFP=\(replaced)/\(shorthand.count * contexts.count) cleanFP=\(cleanFP)/\(clean.count)")
+            XCTAssertGreaterThanOrEqual(fixed, previousFixed)
+            previousFixed = fixed
+            if strength == 25 {
+                XCTAssertGreaterThan(fixed, typos.count / 2)
+                XCTAssertLessThan(wrong, typos.count / 50)
+                XCTAssertEqual(cleanFP, 0)
+                XCTAssertEqual(replaced, 0)
+            }
+        }
     }
 
     func testTapAutocorrectAndCleanPrecisionBenchmark() throws {

@@ -94,6 +94,7 @@ struct FullKeyboardSettings {
 
     private enum Key {
         static let fullKeyboard = "experiments.fullKeyboard"
+        static let correctionStrength = "settings.keyboardCorrectionStrength"
         static let lightCorrections = "settings.keyboardLightCorrections"
         static let autocorrect = "settings.keyboardAutocorrect"
         static let autoCapitalization = "settings.keyboardAutoCapitalization"
@@ -163,19 +164,21 @@ struct FullKeyboardSettings {
         nonmutating set { defaults?.set(newValue, forKey: Key.autoCapitalization) }
     }
 
-    enum CorrectionStrength: Int {
-        case off, light, standard
-    }
-
-    // Keep the original switch readable by older keyboard extensions.
-    var correctionStrength: CorrectionStrength {
+    /// The original switch still controls Off. Remember the last nonzero strength
+    /// across switch changes and read the previous Light setting until the first edit.
+    var correctionStrength: Int {
         get {
-            guard autocorrect else { return .off }
-            return defaults?.bool(forKey: Key.lightCorrections) == true ? .light : .standard
+            guard autocorrect else { return 0 }
+            if let saved = defaults?.object(forKey: Key.correctionStrength) as? Int, (1...100).contains(saved) {
+                return saved
+            }
+            return defaults?.bool(forKey: Key.lightCorrections) == true ? 25 : 75
         }
         nonmutating set {
-            defaults?.set(newValue == .light, forKey: Key.lightCorrections)
-            autocorrect = newValue != .off
+            if newValue > 0 {
+                defaults?.set(min(newValue, 100), forKey: Key.correctionStrength)
+            }
+            if autocorrect != (newValue > 0) { autocorrect = newValue > 0 }
         }
     }
 

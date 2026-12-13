@@ -247,7 +247,8 @@ enum RetroactiveWordRepair {
         next: String,
         model: TypingDecoderModel,
         lmWeight: Double,
-        neverSuggest: TypingDecoder.NeverSuggest
+        neverSuggest: TypingDecoder.NeverSuggest,
+        contextPenalty: Double = 0
     ) -> String? {
         guard !candidates.isEmpty else { return nil }
         let litLower = literal.lowercased()
@@ -276,7 +277,7 @@ enum RetroactiveWordRepair {
             let strongRight = rightGain >= 1.5 || (!hasRightLit && rightGain >= 1.0 && totalLM >= 5.5)
             guard strongRight, leftGain >= -0.25 else { continue }
 
-            let netScore = lmWeight * totalLM - cand.deltaTouch
+            let netScore = lmWeight * totalLM - cand.deltaTouch - contextPenalty
             let passes: Bool = switch cand.kind {
             case .substitution:
                 totalLM >= 4.5 && netScore >= 5.5
@@ -316,7 +317,7 @@ extension FullKeyboardEngine {
     }
 
     func rememberFinishedWord(typed: String?, taps: [CGPoint]?, space: CGPoint?) {
-        guard !autocorrect.conservativeCorrections, let typed, let before = typingContext, before.last == " ",
+        guard autocorrect.allowsDelayedCorrections, let typed, let before = typingContext, before.last == " ",
               let word = AutocorrectEngine.currentToken(in: String(before.dropLast())) else {
             finishedWord = nil
             return
@@ -415,7 +416,7 @@ extension FullKeyboardEngine {
         committed: String = ""
     ) -> (rawBefore: String, oldRawSpan: String, charBeforeSpan: Character?)? {
         // Also check at commit time for a neural repair queued before the setting changed.
-        guard finished.isSwipe || !autocorrect.conservativeCorrections else { return nil }
+        guard finished.isSwipe || autocorrect.allowsDelayedCorrections else { return nil }
         // 1. Strict prose field & keyboard trait gate (excludes URL, email, Safari webSearch, private/code).
         guard field == .text,
               target.isSecureTextEntry != true,
@@ -555,7 +556,8 @@ extension FullKeyboardEngine {
         let never = autocorrect.decoder?.neverSuggest ?? TypingDecoder.NeverSuggest()
         guard let rawChoice = RetroactiveWordRepair.chooseCandidate(
             from: finished.candidates, literal: finished.text, previous: finished.previous,
-            next: nextWord, model: model, lmWeight: lmWeight, neverSuggest: never
+            next: nextWord, model: model, lmWeight: lmWeight, neverSuggest: never,
+            contextPenalty: autocorrect.contextPenalty
         ), autocorrect.mayOffer(rawChoice, after: finished.previous) else {
             return nil
         }

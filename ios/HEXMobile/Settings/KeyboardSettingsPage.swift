@@ -88,24 +88,30 @@ struct KeyboardSettingsPage: View {
 
     private var correctionSlider: some View {
         let strength = binding(\.correctionStrength)
-        let label = switch strength.wrappedValue {
-        case .off: String(localized: "Off")
-        case .light: String(localized: "Light")
-        case .standard: String(localized: "Standard")
+        let value = strength.wrappedValue
+        let (level, detail): (String, String) = switch value {
+        case 0:
+            (String(localized: "Off"), String(localized: "Suggest words without fixing typos"))
+        case 1...37:
+            (String(localized: "Light"), String(localized: "Fix clear typos and keep short forms"))
+        case 38...62:
+            (String(localized: "Balanced"), String(localized: "Fix likely typos and suggest less certain changes"))
+        case 63...87:
+            (String(localized: "Standard"), String(localized: "Use your taps and context to fix typos"))
+        default:
+            (String(localized: "Aggressive"), String(localized: "Correct more words even when several spellings fit"))
         }
-        let detail = switch strength.wrappedValue {
-        case .off: String(localized: "Suggest words without fixing typos")
-        case .light: String(localized: "Fix common typos and keep shorthand like “gon” and “cus”")
-        case .standard: String(localized: "Use your taps and context to fix typos")
-        }
+        let percent = (Double(value) / 100).formatted(.percent.precision(.fractionLength(0)))
+        let label = String(localized: "\(level) · \(percent)")
         return VStack(alignment: .leading, spacing: 6) {
             SettingsAdaptiveRow(title: String(localized: "Autocorrect")) {
-                Text(label).foregroundStyle(HexTheme.textMuted)
+                Text(label).monospacedDigit().foregroundStyle(HexTheme.textMuted)
             }
+            .accessibilityHidden(true)
             Slider(value: Binding(
-                get: { Double(strength.wrappedValue.rawValue) },
-                set: { strength.wrappedValue = .init(rawValue: Int($0.rounded())) ?? .standard }
-            ), in: 0...2, step: 1)
+                get: { Double(strength.wrappedValue) },
+                set: { strength.wrappedValue = Int($0.rounded()) }
+            ), in: 0...100, step: 1)
             .tint(HexTheme.success)
             .accessibilityLabel("Autocorrect")
             .accessibilityValue(Text(label))

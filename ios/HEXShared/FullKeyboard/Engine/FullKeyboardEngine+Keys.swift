@@ -152,7 +152,7 @@ extension FullKeyboardEngine {
         guard let stock = layout.hitTest(point) else { return nil }
         let key = personalKey(at: point, stock: stock) ?? stock
         guard key.character != nil, !key.isNumberRow, let model = letterOdds, layerState.layer == .letters,
-              field.takesWords, autocorrect.isEnabled, !autocorrect.conservativeCorrections, target.autocorrectionType != .no,
+              field.takesWords, autocorrect.isEnabled, target.autocorrectionType != .no,
               shift.state != .locked, model.language == language.rawValue else { return key }
         let reach = letterReach
         let near = layout.keys.filter {
@@ -174,7 +174,7 @@ extension FullKeyboardEngine {
         }
         guard let own = odds(key) else { return key }
         var best = key
-        var bestScore = own
+        var bestScore = own + max(0, autocorrect.contextPenalty)
         for other in near {
             guard let theirs = odds(other) else { continue }
             let score = theirs - letterOddsPerPoint * Double(Self.distance(from: point, to: other.hitFrame))

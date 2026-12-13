@@ -1,6 +1,31 @@
 import Foundation
 
 extension TypingDecoder {
+    /// Nats of additional evidence relative to the model's tuned operating point.
+    /// Short tokens carry little spelling evidence and often stand for abbreviations.
+    /// The candidate ranking stays independent of this threshold.
+    func correctionMargin(_ base: Double, length: Int, accentOnly: Bool = false) -> Double {
+        guard correctionStrength > 0 else { return .infinity }
+        guard correctionStrength < 75 else {
+            return max(base * 0.4, base - Double(min(100, correctionStrength) - 75) / 20)
+        }
+        let caution = Double(75 - correctionStrength) / 50
+        if accentOnly { return base + caution * 2 }
+        let extra: Double
+        switch length {
+        case ...3: extra = 32
+        case 4: extra = 14
+        default: extra = 6
+        }
+        return base + caution * extra
+    }
+
+    /// Near ties still appear in the strip. Require a clear winner before replacing.
+    func hasClearWinner(_ ranked: [Reading]) -> Bool {
+        guard correctionStrength < 75, ranked.count > 1 else { return true }
+        return ranked[1].cost - ranked[0].cost >= Double(75 - correctionStrength) / 25
+    }
+
     /// Geometric centres, not Gaussian means: a learned offset must not turn a precise
     /// literal into evidence for another word. Missing or stale tap sequences do not count.
     static func areCentered(_ taps: [CGPoint], on word: String, keys: Keys) -> Bool {

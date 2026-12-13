@@ -163,27 +163,6 @@ extension AutocorrectEngine {
         "iphnoe": "iPhone",
         "ipohne": "iPhone",
     ]
-
-    /// One interior letter landed one or two taps early or late ("beaucse").
-    /// Keep both ends anchored and discard spellings with competing targets.
-    static let displacedLetters: [String: String] = {
-        var targets: [String: Set<String>] = [:]
-        for word in Set(unambiguousFixes.values) where word.count >= 6 && word.allSatisfy(\.isLowercase) {
-            let letters = Array(word)
-            for from in 1..<(letters.count - 1) {
-                for offset in [-2, -1, 1, 2] {
-                    let to = from + offset
-                    guard to > 0, to < letters.count - 1 else { continue }
-                    var variant = letters
-                    let moved = variant.remove(at: from)
-                    variant.insert(moved, at: to)
-                    if variant != letters { targets[String(variant), default: []].insert(word) }
-                }
-            }
-        }
-        return targets.compactMapValues { $0.count == 1 ? $0.first : nil }
-    }()
-
 }
 
 extension AutocorrectEngine {

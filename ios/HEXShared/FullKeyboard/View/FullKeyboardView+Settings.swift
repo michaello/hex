@@ -180,10 +180,8 @@ extension FullKeyboardView {
             syncRowOneNumbers()
             refreshEmojiKey()
             let strength = kbSettings.correctionStrength
-            if engine.autocorrect.isEnabled != (strength != .off)
-                || engine.autocorrect.conservativeCorrections != (strength == .light) {
-                engine.autocorrect.isEnabled = strength != .off
-                engine.autocorrect.conservativeCorrections = strength == .light
+            if engine.autocorrect.correctionStrength != strength {
+                engine.autocorrect.correctionStrength = strength
                 engine.refreshSuggestions()
             }
             let vocabulary = CustomVocabularySettings().terms

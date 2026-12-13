@@ -188,7 +188,7 @@ extension AutocorrectEngine {
                 let gain = own - cand + lean
                 let undoingContraction = sameLetters && Self.contractionWords[lower] != nil && Self.contractionWords[other.lowercased()] == nil
                 let margin = undoingContraction ? 1.5 : (sameLetters ? Self.contextMargin.retroactive : Self.contextLetterMargin.retroactive)
-                if gain >= margin, gain > (bestChoice?.gain ?? -.infinity) {
+                if gain >= margin + contextPenalty, gain > (bestChoice?.gain ?? -.infinity) {
                     bestChoice = (other, gain)
                 }
             }
@@ -218,7 +218,7 @@ extension AutocorrectEngine {
         let sameLetters = best.word.replacingOccurrences(of: "'", with: "").lowercased()
             == lower.replacingOccurrences(of: "'", with: "")
         let margin = sameLetters ? Self.contextMargin.previous : Self.contextLetterMargin.previous
-        guard own - best.cost >= margin else { return nil }
+        guard own - best.cost >= margin + contextPenalty else { return nil }
         return Self.matchContextCase(of: word, onto: best.word)
     }
 

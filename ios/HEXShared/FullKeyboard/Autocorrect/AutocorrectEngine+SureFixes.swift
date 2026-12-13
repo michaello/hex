@@ -19,7 +19,8 @@ extension AutocorrectEngine {
     /// nothing on these keys reads as a word. Then, and only then (`ownReplacement` asks
     /// when the decoder has no reading at all), the dictionary's first guess is taken when
     /// it is the same length with one letter changed or two swapped, starts as the word
-    /// typed does, and is a common word of the typing model too. Only a word of eight
+    /// typed does, and is a common word of the typing model too. A misplaced double
+    /// letter also qualifies when the remaining letters agree. Only a word of eight
     /// letters or more that nothing knows, standing by itself (after a space, a new line or
     /// an opening mark), and not one given a capital by hand: shorter words and names have
     /// too many such neighbours ("Fadil" and "fail", "Casilda" and "casilla"), and a letter
@@ -37,10 +38,28 @@ extension AutocorrectEngine {
         guard let first = guesses.first, let raw = usableGuess(first, typed: token, among: guesses), !raw.contains(" ") else { return nil }
         let candidate = raw.lowercased()
         guard candidate.count == lower.count, candidate.first == lower.first, let index = model.index(of: candidate),
-              model.unigramCost(index) <= Self.spellingFixCost,
-              Self.singleEditKeyboardCost(from: lower, to: candidate, language: layoutLanguage, letters: layoutLetters) != nil,
+              model.unigramCost(index) <= Self.spellingFixCost - max(0, contextPenalty),
+              Self.singleEditKeyboardCost(from: lower, to: candidate, language: layoutLanguage, letters: layoutLetters) != nil
+                || Self.hasMisplacedDouble(in: lower, comparedWith: candidate),
               mayOffer(raw, after: Self.previousWord(before, token: token)) else { return nil }
         return cased(raw, typed: token)
+    }
+
+    private static func hasMisplacedDouble(in typed: String, comparedWith candidate: String) -> Bool {
+        func removingDouble(_ word: String) -> String? {
+            var previous: Character?
+            for index in word.indices {
+                if word[index] == previous {
+                    var copy = word
+                    copy.remove(at: index)
+                    return copy
+                }
+                previous = word[index]
+            }
+            return nil
+        }
+        guard let single = removingDouble(typed) else { return false }
+        return removingDouble(candidate) == single
     }
 
     /// What "/" puts in place of the word before it, if anything ("teh/the" becomes

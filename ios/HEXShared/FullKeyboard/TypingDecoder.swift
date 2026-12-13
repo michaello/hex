@@ -588,6 +588,8 @@ nonisolated struct TypingDecoder: Sendable {
 
     let model: TypingDecoderModel
     var parameters = Parameters()
+    /// Per-keyboard slider value. 75 preserves the model's tuned decision margins.
+    var correctionStrength: Int = 75
     /// Your own words, searched beside the model's.
     var userWords = UserWords()
     /// Words never offered; set by `AutocorrectEngine` for the language and Suggest swear words.
@@ -695,7 +697,7 @@ nonisolated struct TypingDecoder: Sendable {
         }
         /// The best of `list`, when it clears what you typed by its margin.
         func choice(_ list: [Reading], checkNeural: Bool = true) -> String? {
-            guard let best = list.first else { return nil }
+            guard let best = list.first, hasClearWinner(list) else { return nil }
             let accentOnly = Self.withoutAccents(best.text.lowercased()) == Self.withoutAccents(typed)
             var margin = isKnownWord ? parameters.validMargin : parameters.autoMargin
             if isKnownWord, !literalIsYours {
@@ -708,6 +710,22 @@ nonisolated struct TypingDecoder: Sendable {
                 // Two nearly tied rewrites of an already-valid word need slightly clearer evidence.
                 margin += 0.75
             }
+            // A swapped pair retains all the letters. Require the four-letter
+            // margin even then, so only particularly common readings win.
+            var evidenceLength = letters.count
+            if correctionStrength < 75, !isKnownWord, letters.count == 3,
+               let other = model.encode(best.text), other.count == 3,
+               (letters[0] == other[0] && letters[1] == other[2] && letters[2] == other[1])
+                || (letters[2] == other[2] && letters[0] == other[1] && letters[1] == other[0]) {
+                evidenceLength = 4
+            }
+            // Requiring an extra letter in a short, precisely typed token can
+            // expand deliberate shorthand. Demand stronger evidence for that edit.
+            if correctionStrength < 75, letters.count == 5, best.text.count > letters.count,
+               Self.arePrecise(taps, on: typed, keys: keys, maxPitch: 0.25) {
+                evidenceLength = 4
+            }
+            margin = correctionMargin(margin, length: evidenceLength, accentOnly: accentOnly)
             return literalCost - best.cost >= margin && (!checkNeural || neuralAllows(best.text, accentOnly: accentOnly, frame: frame)) ? best.text : nil
         }
         let every = readings
@@ -735,9 +753,10 @@ nonisolated struct TypingDecoder: Sendable {
             let best = readings.first
             if best == nil || fallback.cost <= best!.cost
                 || best!.text.lowercased() == fallback.text.lowercased() {
-                replacement = fallback.text
                 readings.removeAll { $0.text.lowercased() == fallback.text.lowercased() }
                 readings.insert(fallback, at: 0)
+                // A missed space must not bypass a cautious slider's refusal.
+                replacement = correctionStrength >= 75 ? fallback.text : choice(readings)
             }
         }
         let diagnostic: NeuralDiagnostic?
@@ -751,7 +770,8 @@ nonisolated struct TypingDecoder: Sendable {
                let fallback = missedSpaceReading(costs: costs, letters: letters, prev: prev, literalCost: literalCost) {
                 let best = aloneReadings.first
                 if best == nil || fallback.cost <= best!.cost || best!.text.lowercased() == fallback.text.lowercased() {
-                    bigramPick = fallback.text
+                    let alternatives = aloneReadings.filter { $0.text.lowercased() != fallback.text.lowercased() }
+                    bigramPick = correctionStrength >= 75 ? fallback.text : choice([fallback] + alternatives, checkNeural: false)
                 }
             }
             diagnostic = makeNeuralDiagnostic(
@@ -969,6 +989,26 @@ nonisolated struct TypingDecoder: Sendable {
                 if tap < n {
                     layer.append(State(lo: s.lo, hi: s.hi, tap: s.tap + 1, edits: e, cost: Float(base + extraTapCosts[tap])))
                 }
+                // One letter landed two taps early or late. Walk the same lexicon
+                // as adjacent swaps, using only the likeliest key for each tap.
+                if n >= 6, tap > 0, tap + 3 < n, depth + 3 <= maxDepth,
+                   let a = letterChoices[tap].first, let b = letterChoices[tap + 1].first,
+                   let c = letterChoices[tap + 2].first, a.0 != b.0, b.0 != c.0, a.0 != c.0 {
+                    func rotate(_ x: Int, _ y: Int, _ z: Int) {
+                        let (l1, h1) = words.narrow(lo, hi, depth: depth, byte: x)
+                        guard l1 < h1 else { return }
+                        let (l2, h2) = words.narrow(l1, h1, depth: depth + 1, byte: y)
+                        guard l2 < h2 else { return }
+                        let (l3, h3) = words.narrow(l2, h2, depth: depth + 2, byte: z)
+                        guard l3 < h3 else { return }
+                        let cost = base + a.1 + b.1 + c.1 + 1.5 * parameters.transpositionCost
+                        layers[depth + 3].append(State(
+                            lo: Int32(l3), hi: Int32(h3), tap: Int16(tap + 3), edits: e, cost: Float(cost)
+                        ))
+                    }
+                    rotate(c.0, a.0, b.0)
+                    rotate(b.0, c.0, a.0)
+                }
                 // Two letters typed in the wrong order.
                 if tap + 1 < n, depth + 2 <= maxDepth {
                     for (a, ca) in letterChoices[tap + 1].prefix(3) {
@@ -1116,7 +1156,7 @@ nonisolated struct TypingDecoder: Sendable {
         }
         guard let best else { return nil }
         let margin = firstIsValid && secondIsValid ? parameters.validMargin : parameters.autoMargin
-        return split - best.cost >= margin ? model.word(best.word) : nil
+        return split - best.cost >= correctionMargin(margin, length: min(first.count, second.count)) ? model.word(best.word) : nil
     }
 
     /// A word that may stand alone in a split: two or more letters, or a common one-letter
@@ -1170,7 +1210,7 @@ nonisolated struct TypingDecoder: Sendable {
             for (right, spatial) in search(model, costs, range: k..<n, limit: 5, maxEdits: parameters.maxEdits, skipping: neverSuggest.words)
             where !neverSuggest.follows(right, after: left) {
                 let rightCost = spatial + parameters.lmWeight * lmCost(right, after: left)
-                guard rightLiteral - rightCost >= parameters.autoMargin else { continue }
+                guard rightLiteral - rightCost >= correctionMargin(parameters.autoMargin, length: n - k) else { continue }
                 let cost = leftCost + rightCost + parameters.spaceOmissionCost
                 if best == nil || cost < best!.cost {
                     best = Reading(text: model.word(left) + " " + model.word(right), cost: cost)
@@ -1249,6 +1289,10 @@ extension TypingDecoder {
     /// is one the keyboard would apply anyway.
     func replaces(with reading: String, taps: [CGPoint], typed: String, previous: String?, literalIsValid: Bool, keys: Keys) -> Bool? {
         guard !reading.contains(" ") else { return nil }
+        // A one-word search cannot prove the lead over the runner-up.
+        if correctionStrength < 75 {
+            return decide(taps: taps, typed: typed, previous: previous, literalIsValid: literalIsValid, keys: keys)?.replacement == reading
+        }
         guard taps.count == typed.count, !typed.isEmpty, let letters = model.encode(typed),
               !letters.contains(where: { $0 == model.apostropheCode }),
               let codes = model.encode(reading.lowercased()),
@@ -1291,6 +1335,7 @@ extension TypingDecoder {
         if margin > parameters.accentMargin, accentOnly {
             margin = parameters.accentMargin
         }
+        margin = correctionMargin(margin, length: letters.count, accentOnly: accentOnly)
         guard neuralAllows(reading.lowercased(), accentOnly: accentOnly, frame: frame) else { return false }
         let namePenalty = properNounCost(for: reading)
         // Usually one alignment the search would also try already clears it: no search then.

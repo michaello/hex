@@ -51,9 +51,24 @@ final class AutocorrectEngine {
     /// Settings › Keyboard › Autocorrect. Off, only your text replacements still show in the
     /// strip and apply on space or a closing mark, as Apple's keyboard does with Auto-Correction
     /// off; a field that turns autocorrection off gets none, as there.
-    var isEnabled = true
-    /// Only apply known spelling fixes to taps. Other readings remain available on the strip.
-    var conservativeCorrections = false
+    var isEnabled: Bool {
+        get { correctionStrength > 0 }
+        set { if newValue != isEnabled { correctionStrength = newValue ? 75 : 0 } }
+    }
+
+    var correctionStrength = 75 {
+        didSet {
+            guard correctionStrength != oldValue else { return }
+            decoderCache = nil
+            preparedSuggestions = nil
+            decoder?.correctionStrength = correctionStrength
+            partner?.correctionStrength = correctionStrength
+        }
+    }
+
+    /// Require more context to revise a word the user has already finished.
+    var contextPenalty: Double { Double(75 - correctionStrength) / 20 }
+    var allowsDelayedCorrections: Bool { correctionStrength >= 38 }
     /// The keyboard layout's language: its dictionary, and whether English fixes apply.
     private(set) var language: KeyboardLanguage = .english
     /// False when the iPhone has no spelling dictionary for `language`: then nothing is
@@ -106,7 +121,14 @@ final class AutocorrectEngine {
     /// of `UITextChecker`'s one-edit guesses, for the language its model was built for. Nil
     /// while off or without a model.
     var decoder: TypingDecoder? {
-        didSet { if oldValue?.model !== decoder?.model { userWordsBuilt = nil; useOwnWords(TypingDecoderModel.bundled(language.rawValue)) } }
+        didSet {
+            if decoder?.correctionStrength != correctionStrength { decoder?.correctionStrength = correctionStrength }
+            if oldValue?.model !== decoder?.model {
+                decoderCache = nil
+                userWordsBuilt = nil
+                useOwnWords(TypingDecoderModel.bundled(language.rawValue))
+            }
+        }
     }
     /// The layout language's word list and word pairs (the typing model, whether or not
     /// Spatial autocorrect is on): English chooses between words the same letters spell with
@@ -430,6 +452,7 @@ final class AutocorrectEngine {
             checker: checker ?? SystemTextChecker(), learnedWords: learnsPerLanguage ? scopedWords(other) : sharedLearnedWords
         )
         engine.setLanguage(other, available: available)
+        engine.correctionStrength = correctionStrength
         engine.layoutLanguage = layoutLanguage
         engine.layoutLetters = layoutLetters
         engine.lexiconShortcuts = lexiconShortcuts
@@ -907,22 +930,6 @@ final class AutocorrectEngine {
             lastFixLanguage = language
             return accented
         }
-        if conservativeCorrections {
-            // Keep the normal bilingual and casing checks, but never let a model guess
-            // or a learned substitution take the place of the known fix.
-            guard language.usesEnglishFixes, let known = commonSpellingFix(for: token),
-                  let fix = languageReplacement(for: token),
-                  fix.caseInsensitiveCompare(known) == .orderedSame else {
-                lastFixLanguage = nil
-                lastFixNeuralDiagnostic = nil
-                return nil
-            }
-            return fix
-        }
-        return languageReplacement(for: token)
-    }
-
-    private func languageReplacement(for token: String) -> String? {
         guard let partner = workingPartner else {
             lastFixLanguage = language
             return ownReplacement(for: token)
@@ -995,17 +1002,6 @@ final class AutocorrectEngine {
     /// ALL-CAPS ("API") or with capitals inside ("iOS"), which Spatial autocorrect leaves alone.
     private func isAllCapsOrMixed(_ token: String) -> Bool {
         token.dropFirst().contains(where: \.isUppercase)
-    }
-
-    private func commonSpellingFix(for token: String) -> String? {
-        let lower = token.lowercased()
-        if let fixed = Self.unambiguousFixes[lower] { return fixed }
-        guard let fixed = Self.displacedLetters[lower],
-              !token.dropFirst().contains(where: \.isUppercase),
-              !knowsAsTyped(token), properNoun(for: lower) == nil,
-              workingPartner?.knowsAsTyped(token) != true,
-              mayOffer(fixed, replacing: token) else { return nil }
-        return fixed
     }
 
     /// A fix this language makes of `token` even where the other one knows the word: a
@@ -1137,9 +1133,10 @@ final class AutocorrectEngine {
             return withoutAddedCapitals(choice, typed: token)
         }
 
-        // 2. Deterministic contractions and common QWERTY transpositions (English only:
-        // Norwegian "i" means "in" and must not become "I").
-        if language.usesEnglishFixes, let fixed = commonSpellingFix(for: token) {
+        // Keep English contractions and pronoun casing. With tap evidence, let the
+        // decoder score spelling changes even for words in the old keyboard dictionary.
+        if language.usesEnglishFixes, let fixed = Self.unambiguousFixes[lower],
+           fixed.contains("'") || lower == "i" || (correctionStrength >= 75 && (decoder == nil || decoderTaps == nil)) {
             if isAllCaps && token.count < 3 { return nil }
             return withoutAddedCapitals(Self.matchCase(of: token, onto: fixed), typed: token)
         }
@@ -1152,6 +1149,12 @@ final class AutocorrectEngine {
         if language == .english, token.first?.isUppercase == true, !knowsAsTyped(token),
            let keys = decoderBaselineKeys ?? decoderKeys,
            let taps = decoderTaps, TypingDecoder.areCentered(taps, on: token, keys: keys) {
+            // An out-of-order tap preserves every letter. Other edits to a possible
+            // name still need shift or touch evidence.
+            if let fix = decoderDecision(for: token)?.replacement, lower.count >= 6,
+               fix.lowercased().sorted() == lower.sorted(), mayOffer(fix, replacing: token) {
+                return cased(fix, typed: token)
+            }
             return addsCapitals ? nounCapitalised(for: token, typed: token) : nil
         }
 
@@ -1195,7 +1198,7 @@ final class AutocorrectEngine {
 
         // 3. A two-letter non-word one neighbouring key from a very common two-letter word
         // ("tk" -> "to", Spanish "nl" -> "no"); `UITextChecker` guesses skip two letters.
-        if token.count == 2, !token.contains("'"), let fix = commonTwoLetterFix(for: lower),
+        if correctionStrength >= 63, token.count == 2, !token.contains("'"), let fix = commonTwoLetterFix(for: lower),
            !checker.isWordValid(token) {
             return Self.matchCase(of: token, onto: fix)
         }
@@ -1219,6 +1222,7 @@ final class AutocorrectEngine {
 
         var bestGuess: String?
         var bestScore = Double.greatestFiniteMagnitude
+        var secondScore = Double.infinity
         let strippedLower = lower.replacingOccurrences(of: "'", with: "")
         let guesses = checker.guesses(for: token)
         for (rank, checkerGuess) in guesses.prefix(8).enumerated() {
@@ -1229,11 +1233,17 @@ final class AutocorrectEngine {
             guard let editCost = Self.singleEditKeyboardCost(from: strippedLower, to: normalizedGuess, language: layoutLanguage, letters: layoutLetters) else { continue }
             let totalScore = editCost + Double(rank) * 0.08
             if totalScore < bestScore {
+                secondScore = bestScore
                 bestScore = totalScore
                 bestGuess = rawGuess
+            } else if rawGuess != bestGuess {
+                secondScore = min(secondScore, totalScore)
             }
         }
-        guard let bestGuess, bestScore <= 1.35 else { return nil }
+        // Without a spatial model, use edit distance and the dictionary's ranking.
+        let caution = Double(75 - correctionStrength) / 50
+        guard let bestGuess, bestScore <= 1.35 - caution * (token.count <= 3 ? 1.15 : 0.45),
+              secondScore - bestScore >= caution * 0.15 else { return nil }
         return withoutAddedCapitals(cased(bestGuess, typed: token), typed: token)
     }
 
@@ -1412,7 +1422,7 @@ final class AutocorrectEngine {
     /// end of `first`. `first` and `firstTaps` are as you typed them.
     func merge(first: String, firstTaps: [CGPoint], space: CGPoint, second: String, before: String) -> String? {
         // Adaptive touch's personal centres never join words: the centres read without it decide.
-        guard isEnabled, !conservativeCorrections, hasWords, let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
+        guard isEnabled, hasWords, let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
               decoder.model.language == language.rawValue, !first.contains("'"), !second.contains("'") else { return nil }
         for word in [first, second] {
             let lower = word.lowercased()
