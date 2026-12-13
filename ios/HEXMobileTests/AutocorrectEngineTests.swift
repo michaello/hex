@@ -2485,6 +2485,15 @@ final class AutocorrectEngineTests: XCTestCase {
         XCTAssertEqual(target.text, "gon cus etc the because On my way! ")
     }
 
+    func testLightCorrectsDisplacedLettersInCommonWords() throws {
+        try useDecoder()
+        engine.autocorrect.conservativeCorrections = true
+        typeWord("beaucse")
+        XCTAssertTrue(engine.suggestions.contains { $0.willAutoReplace && $0.replacement == "because" })
+        typeWord(" becasue poeple Beaucse ")
+        XCTAssertEqual(target.text, "because because people Because ")
+    }
+
     func testConservativeCorrectionsLeaveContextualGuessesToTheUser() throws {
         engine.letterOdds = try XCTUnwrap(TypingDecoderModel.bundled("en"))
         engine.autocorrect.conservativeCorrections = true

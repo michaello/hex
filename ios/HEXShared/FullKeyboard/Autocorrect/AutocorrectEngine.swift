@@ -910,7 +910,7 @@ final class AutocorrectEngine {
         if conservativeCorrections {
             // Keep the normal bilingual and casing checks, but never let a model guess
             // or a learned substitution take the place of the known fix.
-            guard language.usesEnglishFixes, let known = Self.unambiguousFixes[token.lowercased()],
+            guard language.usesEnglishFixes, let known = commonSpellingFix(for: token),
                   let fix = languageReplacement(for: token),
                   fix.caseInsensitiveCompare(known) == .orderedSame else {
                 lastFixLanguage = nil
@@ -995,6 +995,17 @@ final class AutocorrectEngine {
     /// ALL-CAPS ("API") or with capitals inside ("iOS"), which Spatial autocorrect leaves alone.
     private func isAllCapsOrMixed(_ token: String) -> Bool {
         token.dropFirst().contains(where: \.isUppercase)
+    }
+
+    private func commonSpellingFix(for token: String) -> String? {
+        let lower = token.lowercased()
+        if let fixed = Self.unambiguousFixes[lower] { return fixed }
+        guard let fixed = Self.displacedLetters[lower],
+              !token.dropFirst().contains(where: \.isUppercase),
+              !knowsAsTyped(token), properNoun(for: lower) == nil,
+              workingPartner?.knowsAsTyped(token) != true,
+              mayOffer(fixed, replacing: token) else { return nil }
+        return fixed
     }
 
     /// A fix this language makes of `token` even where the other one knows the word: a
@@ -1128,7 +1139,7 @@ final class AutocorrectEngine {
 
         // 2. Deterministic contractions and common QWERTY transpositions (English only:
         // Norwegian "i" means "in" and must not become "I").
-        if language.usesEnglishFixes, let fixed = Self.unambiguousFixes[lower] {
+        if language.usesEnglishFixes, let fixed = commonSpellingFix(for: token) {
             if isAllCaps && token.count < 3 { return nil }
             return withoutAddedCapitals(Self.matchCase(of: token, onto: fixed), typed: token)
         }
