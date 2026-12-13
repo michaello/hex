@@ -316,7 +316,7 @@ extension FullKeyboardEngine {
     }
 
     func rememberFinishedWord(typed: String?, taps: [CGPoint]?, space: CGPoint?) {
-        guard let typed, let before = typingContext, before.last == " ",
+        guard !autocorrect.conservativeCorrections, let typed, let before = typingContext, before.last == " ",
               let word = AutocorrectEngine.currentToken(in: String(before.dropLast())) else {
             finishedWord = nil
             return
@@ -414,6 +414,8 @@ extension FullKeyboardEngine {
         before: String,
         committed: String = ""
     ) -> (rawBefore: String, oldRawSpan: String, charBeforeSpan: Character?)? {
+        // Also check at commit time for a neural repair queued before the setting changed.
+        guard finished.isSwipe || !autocorrect.conservativeCorrections else { return nil }
         // 1. Strict prose field & keyboard trait gate (excludes URL, email, Safari webSearch, private/code).
         guard field == .text,
               target.isSecureTextEntry != true,

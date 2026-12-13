@@ -179,9 +179,11 @@ extension FullKeyboardView {
             syncNoCommaKey()
             syncRowOneNumbers()
             refreshEmojiKey()
-            let wantsAutocorrect = kbSettings.autocorrect
-            if engine.autocorrect.isEnabled != wantsAutocorrect {
-                engine.autocorrect.isEnabled = wantsAutocorrect
+            let strength = kbSettings.correctionStrength
+            if engine.autocorrect.isEnabled != (strength != .off)
+                || engine.autocorrect.conservativeCorrections != (strength == .light) {
+                engine.autocorrect.isEnabled = strength != .off
+                engine.autocorrect.conservativeCorrections = strength == .light
                 engine.refreshSuggestions()
             }
             let vocabulary = CustomVocabularySettings().terms

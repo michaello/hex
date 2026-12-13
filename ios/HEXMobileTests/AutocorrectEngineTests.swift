@@ -2470,6 +2470,28 @@ final class AutocorrectEngineTests: XCTestCase {
         XCTAssertEqual(target.text, "what the fuck you bitch ")
     }
 
+    func testConservativeCorrectionsKeepShorthandAndFixCommonTypos() throws {
+        try useDecoder()
+        engine.autocorrect.conservativeCorrections = true
+        engine.autocorrect.loadLexiconEntries([("omw", "On my way!")])
+        for word in ["gon", "cus", "etc"] {
+            typeWord(word)
+            XCTAssertFalse(engine.suggestions.contains { $0.willAutoReplace }, word)
+            tap(.space)
+        }
+        typeWord("teh")
+        XCTAssertTrue(engine.suggestions.contains { $0.willAutoReplace && $0.replacement == "the" })
+        typeWord(" becuase omw ")
+        XCTAssertEqual(target.text, "gon cus etc the because On my way! ")
+    }
+
+    func testConservativeCorrectionsLeaveContextualGuessesToTheUser() throws {
+        engine.letterOdds = try XCTUnwrap(TypingDecoderModel.bundled("en"))
+        engine.autocorrect.conservativeCorrections = true
+        typeWord("well see ")
+        XCTAssertEqual(target.text, "well see ")
+    }
+
     /// Apple's keyboard with Auto-Correction off (black box, iOS 27.2) offers what you typed,
     /// your text replacements and completions ("th": The, This; "beau": Beautiful, Beauty;
     /// "im": Imagine), but no fix: nothing for "teh" or "dont", no "I'm" for "im".

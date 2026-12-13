@@ -94,6 +94,7 @@ struct FullKeyboardSettings {
 
     private enum Key {
         static let fullKeyboard = "experiments.fullKeyboard"
+        static let lightCorrections = "settings.keyboardLightCorrections"
         static let autocorrect = "settings.keyboardAutocorrect"
         static let autoCapitalization = "settings.keyboardAutoCapitalization"
         static let spatialAutocorrect = "experiments.spatialAutocorrect"
@@ -162,7 +163,22 @@ struct FullKeyboardSettings {
         nonmutating set { defaults?.set(newValue, forKey: Key.autoCapitalization) }
     }
 
-    /// Cautious autocorrect on space. On by default.
+    enum CorrectionStrength: Int {
+        case off, light, standard
+    }
+
+    // Keep the original switch readable by older keyboard extensions.
+    var correctionStrength: CorrectionStrength {
+        get {
+            guard autocorrect else { return .off }
+            return defaults?.bool(forKey: Key.lightCorrections) == true ? .light : .standard
+        }
+        nonmutating set {
+            defaults?.set(newValue == .light, forKey: Key.lightCorrections)
+            autocorrect = newValue != .off
+        }
+    }
+
     var autocorrect: Bool {
         get { defaults?.object(forKey: Key.autocorrect) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Key.autocorrect) }

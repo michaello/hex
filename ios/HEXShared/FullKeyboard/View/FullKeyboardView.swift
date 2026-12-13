@@ -331,7 +331,9 @@ final class FullKeyboardView: UIView {
 
         let initialSettings = FullKeyboardSettings()
         engine.performBatchUpdates {
-            engine.autocorrect.isEnabled = initialSettings.autocorrect
+            let strength = initialSettings.correctionStrength
+            engine.autocorrect.isEnabled = strength != .off
+            engine.autocorrect.conservativeCorrections = strength == .light
             engine.autocorrect.allowsSwearing = initialSettings.suggestSwearWords
             engine.autocorrect.setVocabulary(CustomVocabularySettings().terms)
             engine.autoCapitalizes = initialSettings.autoCapitalization

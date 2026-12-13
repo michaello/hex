@@ -86,6 +86,39 @@ struct KeyboardSettingsPage: View {
         return settings.autocorrect
     }
 
+    private var correctionSlider: some View {
+        let strength = binding(\.correctionStrength)
+        let label = switch strength.wrappedValue {
+        case .off: String(localized: "Off")
+        case .light: String(localized: "Light")
+        case .standard: String(localized: "Standard")
+        }
+        let detail = switch strength.wrappedValue {
+        case .off: String(localized: "Suggest words without fixing typos")
+        case .light: String(localized: "Fix common typos and keep shorthand like “gon” and “cus”")
+        case .standard: String(localized: "Use your taps and context to fix typos")
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            SettingsAdaptiveRow(title: String(localized: "Autocorrect")) {
+                Text(label).foregroundStyle(HexTheme.textMuted)
+            }
+            Slider(value: Binding(
+                get: { Double(strength.wrappedValue.rawValue) },
+                set: { strength.wrappedValue = .init(rawValue: Int($0.rounded())) ?? .standard }
+            ), in: 0...2, step: 1)
+            .tint(HexTheme.success)
+            .accessibilityLabel("Autocorrect")
+            .accessibilityValue(Text(label))
+            .accessibilityHint(Text(detail))
+            Text(detail)
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
     private var haptics: Bool {
         _ = revision
         return settings.haptics
@@ -237,11 +270,7 @@ struct KeyboardSettingsPage: View {
 
                     SettingsDivider()
 
-                    SettingsToggleRow(
-                        title: String(localized: "Autocorrect"),
-                        detail: String(localized: "Fixes typos when you press space"),
-                        isOn: binding(\.autocorrect)
-                    )
+                    correctionSlider
 
                     if autocorrect {
                         SettingsDivider()

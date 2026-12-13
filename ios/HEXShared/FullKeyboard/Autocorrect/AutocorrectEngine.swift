@@ -52,6 +52,8 @@ final class AutocorrectEngine {
     /// strip and apply on space or a closing mark, as Apple's keyboard does with Auto-Correction
     /// off; a field that turns autocorrection off gets none, as there.
     var isEnabled = true
+    /// Only apply known spelling fixes to taps. Other readings remain available on the strip.
+    var conservativeCorrections = false
     /// The keyboard layout's language: its dictionary, and whether English fixes apply.
     private(set) var language: KeyboardLanguage = .english
     /// False when the iPhone has no spelling dictionary for `language`: then nothing is
@@ -905,6 +907,22 @@ final class AutocorrectEngine {
             lastFixLanguage = language
             return accented
         }
+        if conservativeCorrections {
+            // Keep the normal bilingual and casing checks, but never let a model guess
+            // or a learned substitution take the place of the known fix.
+            guard language.usesEnglishFixes, let known = Self.unambiguousFixes[token.lowercased()],
+                  let fix = languageReplacement(for: token),
+                  fix.caseInsensitiveCompare(known) == .orderedSame else {
+                lastFixLanguage = nil
+                lastFixNeuralDiagnostic = nil
+                return nil
+            }
+            return fix
+        }
+        return languageReplacement(for: token)
+    }
+
+    private func languageReplacement(for token: String) -> String? {
         guard let partner = workingPartner else {
             lastFixLanguage = language
             return ownReplacement(for: token)
@@ -1383,7 +1401,7 @@ final class AutocorrectEngine {
     /// end of `first`. `first` and `firstTaps` are as you typed them.
     func merge(first: String, firstTaps: [CGPoint], space: CGPoint, second: String, before: String) -> String? {
         // Adaptive touch's personal centres never join words: the centres read without it decide.
-        guard isEnabled, hasWords, let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
+        guard isEnabled, !conservativeCorrections, hasWords, let decoder, let keys = decoderBaselineKeys ?? decoderKeys, let taps = decoderTaps,
               decoder.model.language == language.rawValue, !first.contains("'"), !second.contains("'") else { return nil }
         for word in [first, second] {
             let lower = word.lowercased()

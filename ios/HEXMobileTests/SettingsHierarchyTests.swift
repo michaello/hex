@@ -28,6 +28,22 @@ final class SettingsHierarchyTests: XCTestCase {
         XCTAssertEqual(HexLayout.practiceColumn(for: nil), 500)
     }
 
+    @MainActor
+    func testCorrectionStrengthPreservesExistingSwitchAndSwipePreference() {
+        let settings = FullKeyboardSettings(defaults: defaults)
+        XCTAssertEqual(settings.correctionStrength, .standard)
+        settings.autocorrect = false
+        XCTAssertEqual(settings.correctionStrength, .off)
+        settings.swipeTyping = true
+        for level in [FullKeyboardSettings.CorrectionStrength.light, .standard, .off] {
+            settings.correctionStrength = level
+            let keyboard = FullKeyboardSettings(defaults: defaults)
+            XCTAssertEqual(keyboard.correctionStrength, level)
+            XCTAssertEqual(keyboard.autocorrect, level != .off)
+            XCTAssertTrue(keyboard.swipeTyping)
+        }
+    }
+
     func testLiveDictationModeMapsCleanlyToExistingSettingsKeys() {
         let settings = LiveDictationSettings(defaults: defaults)
         // Default: preview on, typing off -> .preview

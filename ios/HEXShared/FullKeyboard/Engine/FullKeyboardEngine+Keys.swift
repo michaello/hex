@@ -152,7 +152,7 @@ extension FullKeyboardEngine {
         guard let stock = layout.hitTest(point) else { return nil }
         let key = personalKey(at: point, stock: stock) ?? stock
         guard key.character != nil, !key.isNumberRow, let model = letterOdds, layerState.layer == .letters,
-              field.takesWords, autocorrect.isEnabled, target.autocorrectionType != .no,
+              field.takesWords, autocorrect.isEnabled, !autocorrect.conservativeCorrections, target.autocorrectionType != .no,
               shift.state != .locked, model.language == language.rawValue else { return key }
         let reach = letterReach
         let near = layout.keys.filter {
