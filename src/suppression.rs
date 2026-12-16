@@ -666,6 +666,7 @@ fn is_chord_evidence(code: u16, flags: u64, hotkeys: RuntimeHotkeys) -> bool {
         .chain(hotkeys.second_dictation)
         .chain(hotkeys.raw_dictation)
         .chain(hotkeys.translate)
+        .chain(hotkeys.paste_only)
         .chain(hotkeys.extra_dictation.into_iter().flatten())
         .any(|binding| is_own_globe_key(code, binding));
     code != ESCAPE_KEY_CODE

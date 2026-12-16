@@ -203,6 +203,22 @@ impl AppSettings {
         }
     }
 
+    /// Labs › YOLO mode's saved paste-only shortcut is cleared when it shares
+    /// a chord with another active shortcut, so one chord never dictates two
+    /// ways. Runs when the lab turns on and on load.
+    pub(crate) fn repair_paste_only_hotkey(&mut self) {
+        if !cfg!(target_os = "macos") || !crate::labs::Feature::YoloMode.saved_on(self) {
+            return;
+        }
+        let Some(binding) = self.paste_only_hotkey.clone() else {
+            return;
+        };
+        if self.hotkey_in_use(HotkeySlot::PasteOnly, &binding) {
+            tracing::warn!("cleared a paste-only shortcut that shares another shortcut");
+            self.paste_only_hotkey = None;
+        }
+    }
+
     /// With Labs › Mouse shortcuts off, a mouse-button shortcut (issue 209)
     /// goes back to its default and the window notes it once.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

@@ -81,6 +81,8 @@ fn unsupported(key: &Key, env: &Environment<'_>) -> Option<ControlError> {
         "belongs to a Labs feature this OS doesn't have".to_owned()
     } else if env.os != Os::Macos && name.starts_with("screenshots.") {
         "belongs to Labs › Screenshots, which only macOS has".to_owned()
+    } else if env.os != Os::Macos && name == "paste_only_hotkey" {
+        "belongs to Labs › YOLO mode's paste-only shortcut, which only macOS has".to_owned()
     } else if key.dev_build && !env.dev_build {
         "is only offered in dev builds".to_owned()
     } else if env.os != Os::Macos && name == "extra_dictation_hotkeys" {
@@ -216,7 +218,11 @@ mod tests {
                                 assert_eq!(write.unwrap_err().code, "read-only");
                             }
                         }
-                        for name in ["screenshots.hotkey", "extra_dictation_hotkeys"] {
+                        for name in [
+                            "screenshots.hotkey",
+                            "extra_dictation_hotkeys",
+                            "paste_only_hotkey",
+                        ] {
                             let key = keys().find(|key| key.key == name).unwrap();
                             assert_eq!(
                                 describe(key, &json, &env).available,

@@ -52,6 +52,8 @@ pub(crate) enum ShortcutTarget {
     CaptureReplay,
     RawDictation,
     Translate,
+    /// Labs › YOLO mode's paste-only shortcut.
+    PasteOnly,
     /// Labs › Second dictation shortcut.
     SecondDictation,
     /// Labs › Model switch shortcut: swaps the dictation model with the

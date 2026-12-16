@@ -58,6 +58,7 @@ mod onboarding;
 mod only_my_languages;
 mod paste_dictation_audio;
 mod paste_inspector;
+mod paste_only_shortcut;
 mod portuguese;
 mod rise_and_fall;
 mod routing;
@@ -403,6 +404,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(toggle_stop_immediately::TRANSLATIONS)
         .chain(hide_unanswered_invites::TRANSLATIONS)
         .chain(translate_lab::TRANSLATIONS)
+        .chain(paste_only_shortcut::TRANSLATIONS)
 }
 
 #[cfg(test)]
@@ -727,6 +729,7 @@ mod tests {
         include_str!("../rune_ui/labs/signature.rs"),
         include_str!("../rune_ui/labs/store.rs"),
         include_str!("../rune_ui/labs/stop_phrase.rs"),
+        include_str!("../rune_ui/labs/yolo_mode.rs"),
         include_str!("../rune_ui/labs/translate.rs"),
         include_str!("../rune_ui/translate.rs"),
         include_str!("../rune_ui/translate/view.rs"),

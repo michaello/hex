@@ -1340,6 +1340,9 @@ pub struct RuntimeHotkeys {
     /// Labs › Translate (macOS), while it is available, the lab is on, and
     /// the shortcut is bound and shares no key.
     pub translate: Option<RuntimeHotkey>,
+    /// Labs › YOLO mode's paste-only shortcut (macOS), while the lab is on
+    /// and the shortcut is bound and shares no key.
+    pub paste_only: Option<RuntimeHotkey>,
     /// Labs › More dictation shortcuts (macOS), while the Lab is on and each
     /// row is bound and shares no key.
     pub extra_dictation: [Option<RuntimeHotkey>; MAX_EXTRA_DICTATION_SHORTCUTS],
@@ -1357,7 +1360,7 @@ pub struct RuntimeHotkeys {
 
 impl RuntimeHotkeys {
     /// The shortcuts [`Self::all`] lists by name, before the extra rows.
-    const NAMED: usize = 10;
+    const NAMED: usize = 11;
 
     /// Every shortcut Hex matches, for suppression and chord evidence.
     pub fn all(self) -> [Option<RuntimeHotkey>; Self::NAMED + MAX_EXTRA_DICTATION_SHORTCUTS] {
@@ -1372,6 +1375,7 @@ impl RuntimeHotkeys {
             self.model_switch,
             self.meeting,
             self.translate,
+            self.paste_only,
         ];
         let mut all = [None; Self::NAMED + MAX_EXTRA_DICTATION_SHORTCUTS];
         all[..named.len()].copy_from_slice(&named);
@@ -1402,6 +1406,7 @@ impl Default for RuntimeHotkeys {
             model_switch: None,
             meeting: None,
             translate: None,
+            paste_only: None,
             extra_dictation: [None; MAX_EXTRA_DICTATION_SHORTCUTS],
             extra_dictation_modes: [ExtraDictationMode::HoldOrDoubleTap;
                 MAX_EXTRA_DICTATION_SHORTCUTS],

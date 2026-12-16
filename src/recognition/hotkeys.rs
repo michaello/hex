@@ -1,6 +1,7 @@
 //! The dictation shortcut machines: dictation, Labs › Second dictation
 //! shortcut while it is on and bound, Dictate without processing while it is
-//! bound, Labs › Translate's hold-only shortcut while it is on and bound,
+//! bound, Labs › YOLO mode's paste-only shortcut while it is on and bound,
+//! Labs › Translate's hold-only shortcut while it is on and bound,
 //! Labs › Caps Lock dictation's hands-free toggle, and Labs › More dictation
 //! shortcuts' rows while that Lab is on.
 
@@ -21,6 +22,9 @@ pub(super) enum Shortcut {
     /// Labs › Translate: a hold-only capture whose raw transcript goes to the
     /// private translation sink and is never pasted.
     Translate,
+    /// Labs › YOLO mode's paste-only shortcut: dictates as the dictation
+    /// shortcut does, but its paste never presses Return.
+    PasteOnly,
     /// Labs › Caps Lock dictation: a press toggles a hands-free capture.
     CapsLock,
     /// Labs › More dictation shortcuts, by row.
@@ -31,11 +35,12 @@ impl Shortcut {
     /// Every machine in matching order: the fixed shortcuts first, then the
     /// extra dictation rows.
     fn all() -> impl Iterator<Item = Self> {
-        const FIXED: [Shortcut; 5] = [
+        const FIXED: [Shortcut; 6] = [
             Shortcut::Dictation,
             Shortcut::Second,
             Shortcut::Raw,
             Shortcut::Translate,
+            Shortcut::PasteOnly,
             Shortcut::CapsLock,
         ];
         FIXED
@@ -68,6 +73,9 @@ pub(super) struct Hotkeys {
     pub(super) raw: Option<DictationHotkey>,
     /// Labs › Translate's hold-only machine, while Translate is on and bound.
     pub(super) translate: Option<DictationHotkey>,
+    /// Labs › YOLO mode's paste-only machine, while YOLO mode is on and the
+    /// shortcut is bound.
+    pub(super) paste_only: Option<DictationHotkey>,
     /// Labs › More dictation shortcuts: each bound row's own machine, with
     /// its own activation mode.
     pub(super) extra: [Option<DictationHotkey>; MAX_EXTRA_DICTATION_SHORTCUTS],
@@ -94,6 +102,7 @@ impl Hotkeys {
             second: None,
             raw: None,
             translate: None,
+            paste_only: None,
             extra: std::array::from_fn(|_| None),
             caps_lock,
             caps_lock_enabled: false,
@@ -109,6 +118,7 @@ impl Hotkeys {
             .chain(self.second.as_mut())
             .chain(self.raw.as_mut())
             .chain(self.translate.as_mut())
+            .chain(self.paste_only.as_mut())
             .chain(Some(&mut self.caps_lock))
     }
 
@@ -117,6 +127,7 @@ impl Hotkeys {
             .chain(self.second.as_mut())
             .chain(self.raw.as_mut())
             .chain(self.translate.as_mut())
+            .chain(self.paste_only.as_mut())
             .chain(Some(&mut self.caps_lock))
             .chain(self.extra.iter_mut().flatten())
     }
@@ -130,6 +141,7 @@ impl Hotkeys {
             .chain(self.second.as_mut())
             .chain(self.raw.as_mut())
             .chain(self.translate.as_mut())
+            .chain(self.paste_only.as_mut())
             .chain(caps_lock)
             .chain(self.extra.iter_mut().flatten())
     }
@@ -154,6 +166,7 @@ impl Hotkeys {
             Shortcut::Second => self.second.as_ref(),
             Shortcut::Raw => self.raw.as_ref(),
             Shortcut::Translate => self.translate.as_ref(),
+            Shortcut::PasteOnly => self.paste_only.as_ref(),
             Shortcut::CapsLock => Some(&self.caps_lock),
             Shortcut::Extra(index) => self.extra.get(index).and_then(|machine| machine.as_ref()),
         }
@@ -165,6 +178,7 @@ impl Hotkeys {
             Shortcut::Second => self.second.as_mut(),
             Shortcut::Raw => self.raw.as_mut(),
             Shortcut::Translate => self.translate.as_mut(),
+            Shortcut::PasteOnly => self.paste_only.as_mut(),
             Shortcut::CapsLock => Some(&mut self.caps_lock),
             Shortcut::Extra(index) => self
                 .extra
@@ -348,12 +362,14 @@ impl Hotkeys {
         self.set_caps_lock_enabled(crate::labs::caps_lock_dictation());
         let raw_cancelled = rebind(&mut self.raw, hotkeys.raw_dictation, now);
         let translate_cancelled = rebind(&mut self.translate, hotkeys.translate, now);
+        let paste_only_cancelled = rebind(&mut self.paste_only, hotkeys.paste_only, now);
         let second_cancelled = rebind(&mut self.second, hotkeys.second_dictation, now);
         let extra_cancelled = self.rebind_extra(hotkeys.extra_dictation, now);
         if let Some(active) = &self.active
             && ((raw_cancelled && active.shortcut == Shortcut::Raw)
                 || (second_cancelled && active.shortcut == Shortcut::Second)
                 || (translate_cancelled && active.shortcut == Shortcut::Translate)
+                || (paste_only_cancelled && active.shortcut == Shortcut::PasteOnly)
                 || (extra_cancelled && matches!(active.shortcut, Shortcut::Extra(_))))
         {
             self.fail_print("its recording already ended");
@@ -405,7 +421,11 @@ impl Hotkeys {
         for machine in self.machines() {
             machine.set_escape_cancels_lock(escape_cancels_lock);
         }
-        raw_cancelled || second_cancelled || translate_cancelled || extra_cancelled
+        raw_cancelled
+            || second_cancelled
+            || translate_cancelled
+            || paste_only_cancelled
+            || extra_cancelled
     }
 
     /// Rebinds the extra rows by binding identity, so clearing or adding one
@@ -974,6 +994,63 @@ mod tests {
             hotkeys.resolve_action(Shortcut::Dictation, HotkeyAction::Finish),
             (false, None)
         );
+    }
+
+    /// Labs › YOLO mode's paste-only shortcut dictates as the dictation
+    /// shortcut does: its capture is not raw, answers no command, and the
+    /// dictation shortcut's own capture is unaffected by it.
+    #[test]
+    fn paste_only_dictates_like_the_dictation_shortcut() {
+        use crate::app_settings::{CONTROL_KEY_MASK, HotkeyModifiers};
+
+        let base = CaptureInstant::from_nanos(170_000_000_000);
+        let at = |ms: u64| base + Duration::from_millis(ms);
+        let option = RuntimeHotkey {
+            modifiers: HotkeyModifiers::option(),
+            key_code: None,
+        };
+        let control = RuntimeHotkey {
+            modifiers: HotkeyModifiers::control(),
+            key_code: None,
+        };
+        let bindings = RuntimeHotkeys {
+            dictation: option,
+            paste_only: Some(control),
+            ..RuntimeHotkeys::default()
+        };
+        let mut machines = hotkeys();
+        machines.configure_with(bindings, base);
+
+        let down = InputEvent::Flags(CONTROL_KEY_MASK);
+        let up = InputEvent::Flags(0);
+        assert_eq!(
+            machines.process(down, at(0)),
+            [(Shortcut::PasteOnly, HotkeyAction::Start)]
+        );
+        let (raw, print) = machines.resolve_action(Shortcut::PasteOnly, HotkeyAction::Start);
+        assert!(!raw && print.is_none(), "an ordinary processed dictation");
+        let active = machines.active.as_ref().expect("paste-only capture");
+        assert_eq!(active.shortcut, Shortcut::PasteOnly);
+        assert_eq!(
+            machines.process(up, at(100)),
+            [(Shortcut::PasteOnly, HotkeyAction::Finish)]
+        );
+        let (raw, print) = machines.resolve_action(Shortcut::PasteOnly, HotkeyAction::Finish);
+        assert!(!raw && print.is_none());
+        assert!(machines.active.is_none());
+
+        // Unbinding it while it records reports the cancel the listener needs.
+        assert_eq!(
+            machines.process(down, at(150)),
+            [(Shortcut::PasteOnly, HotkeyAction::Start)]
+        );
+        let _ = machines.resolve_action(Shortcut::PasteOnly, HotkeyAction::Start);
+        let unbound = RuntimeHotkeys {
+            paste_only: None,
+            ..bindings
+        };
+        assert!(machines.configure_with(unbound, at(200)));
+        assert!(machines.paste_only.is_none());
     }
 
     /// Labs › Translate is a hold-only machine like Raw: it owns a private

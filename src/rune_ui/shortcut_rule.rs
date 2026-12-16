@@ -37,6 +37,8 @@ pub(super) fn slot_of(target: ShortcutTarget) -> HotkeySlot {
         ShortcutTarget::TypedText => HotkeySlot::TypedText,
         #[cfg(target_os = "macos")]
         ShortcutTarget::Translate => HotkeySlot::Translate,
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::PasteOnly => HotkeySlot::PasteOnly,
         ShortcutTarget::Cancel => HotkeySlot::Cancel,
         #[cfg(hex_capture)]
         ShortcutTarget::Capture => HotkeySlot::Capture,
@@ -69,6 +71,12 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         // shortcut's rules everywhere else, including Windows and Linux.
         #[cfg(not(target_os = "macos"))]
         HotkeySlot::Translate => ShortcutTarget::Dictation,
+        // The paste-only shortcut is macOS-only too, and takes the dictation
+        // shortcut's rules the same way.
+        #[cfg(target_os = "macos")]
+        HotkeySlot::PasteOnly => ShortcutTarget::PasteOnly,
+        #[cfg(not(target_os = "macos"))]
+        HotkeySlot::PasteOnly => ShortcutTarget::Dictation,
         HotkeySlot::Cancel => ShortcutTarget::Cancel,
         #[cfg(hex_capture)]
         HotkeySlot::Capture => ShortcutTarget::Capture,

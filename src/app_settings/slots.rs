@@ -15,6 +15,8 @@ pub enum HotkeySlot {
     TypedText,
     /// Labs › Translate's hold shortcut (macOS).
     Translate,
+    /// Labs › YOLO mode's paste-only shortcut (macOS).
+    PasteOnly,
     #[cfg(hex_capture)]
     Capture,
     /// Labs › Annotate last 15 seconds shortcut (macOS 27+).
@@ -160,6 +162,17 @@ impl HotkeySlot {
             reset: |s| s.translate_hotkey = None,
             clear: Some(|s| s.translate_hotkey = None),
             reserved_against: |s, _| crate::labs::Feature::Translate.saved_on(s),
+        },
+        SlotDescriptor {
+            slot: Self::PasteOnly,
+            key: "paste_only_hotkey",
+            get: |s| s.paste_only_hotkey.as_ref(),
+            set: |s, b| s.paste_only_hotkey = Some(b),
+            reset: |s| s.paste_only_hotkey = None,
+            clear: Some(|s| s.paste_only_hotkey = None),
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos") && crate::labs::Feature::YoloMode.saved_on(s)
+            },
         },
         SlotDescriptor {
             slot: Self::TerminalPaste,
@@ -372,6 +385,7 @@ impl AppSettings {
                 .map(HotkeyBinding::runtime),
             meeting: self.active_meeting_hotkey().map(HotkeyBinding::runtime),
             translate: self.active_translate_hotkey().map(HotkeyBinding::runtime),
+            paste_only: self.active_paste_only_hotkey().map(HotkeyBinding::runtime),
             extra_dictation: std::array::from_fn(|index| {
                 self.active_extra_dictation_hotkey(index)
                     .map(HotkeyBinding::runtime)
@@ -380,6 +394,17 @@ impl AppSettings {
             cancel: self.active_cancel_hotkey().map(HotkeyBinding::runtime),
             cancel_any_mode: self.cancel_in_any_mode(),
         }
+    }
+
+    /// Labs › YOLO mode's paste-only shortcut while it takes effect: macOS,
+    /// YOLO mode on, bound, and sharing no key with another shortcut.
+    pub(crate) fn active_paste_only_hotkey(&self) -> Option<&HotkeyBinding> {
+        if !cfg!(target_os = "macos") || !crate::labs::Feature::YoloMode.saved_on(self) {
+            return None;
+        }
+        self.paste_only_hotkey
+            .as_ref()
+            .filter(|binding| !self.hotkey_in_use(HotkeySlot::PasteOnly, binding))
     }
 
     fn active_translate_hotkey(&self) -> Option<&HotkeyBinding> {

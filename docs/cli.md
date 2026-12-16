@@ -870,6 +870,10 @@ support this lab.
   `labs.second_dictation_shortcut` is on (`hex labs on
   second-dictation-shortcut`) and shares no key with another shortcut. Linux
   and Windows need a key in it, as every shortcut there does.
+- `paste_only_hotkey` (unbound by default; `none` clears it; macOS) dictates
+  exactly as `dictation_hotkey` does, but its paste never presses Return. It
+  acts only while `labs.yolo_mode` is on (`hex labs on yolo-mode`) and shares
+  no key with another shortcut.
 - `model_switch_hotkey` (unbound by default; `none` clears it) swaps the
   dictation model and language with `model_switch_other`, and back. It acts
   only while `labs.model_switch_shortcut` is on
@@ -935,7 +939,7 @@ Writable keys: `release_microphone_while_idle`,
 `sound_effects`, `sound_effect_volume`, `sound_theme`, `microphone`,
 `avoid_bluetooth_microphone`, `recording_audio_behavior`, `recording_duck_volume`, `double_tap_lock`, `double_tap_only`,
 `shortcut_mode`, `dictation_hotkey`, `paste_last_hotkey`, `raw_dictation_hotkey`,
-`second_dictation_hotkey`, `model_switch_hotkey`, `model_switch_other`,
+`second_dictation_hotkey`, `paste_only_hotkey`, `model_switch_hotkey`, `model_switch_other`,
 `labs.model_switch_shortcut`, `extra_dictation_hotkeys`, `labs.second_dictation_shortcut`,
 `labs.more_dictation_shortcuts`, `labs.standalone_special_keys`, `labs.app_model_switching`, `show_dock_icon`, `vocabulary_boost`,
 `labs.keep_microphone_open`, `labs.keep_microphone_open_seconds`,

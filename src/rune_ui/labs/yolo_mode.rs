@@ -1,10 +1,10 @@
 //! Choose where YOLO mode sends with the Modes pane's application picker.
 
-use rune::{El, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 
 use super::super::Ui;
-use super::super::controls::{DESCRIPTION, Paint};
+use super::super::controls::{self, DESCRIPTION, Paint};
 use super::super::modes::{self, PickerTarget};
 use crate::desktop::i18n::tr;
 
@@ -18,6 +18,24 @@ pub(super) fn body(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
             layer,
         );
     }
+    #[cfg(target_os = "macos")]
+    {
+        use super::super::ShortcutTarget;
+        use super::super::general::keys_button;
+        return col()
+            .key("yolo-mode")
+            .child(only_in(ui, p))
+            .child(controls::setting_row(
+                p,
+                "paste-only-shortcut",
+                tr("Paste-only shortcut"),
+                Some(tr(
+                    "Dictates like the dictation shortcut, without pressing Return",
+                )),
+                keys_button(ui, p, ShortcutTarget::PasteOnly),
+            ));
+    }
+    #[cfg(not(target_os = "macos"))]
     only_in(ui, p)
 }
 

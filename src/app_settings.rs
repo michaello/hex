@@ -353,6 +353,10 @@ pub struct AppSettings {
     pub translate_target: String,
     /// Labs › Translate: speak each finished translation aloud.
     pub translate_speak: bool,
+    /// Labs › YOLO mode (macOS): a shortcut that dictates as the dictation
+    /// shortcut does, but whose paste never presses Return. Unbound by
+    /// default and ignored while YOLO mode is off.
+    pub paste_only_hotkey: Option<HotkeyBinding>,
     /// Labs › Second dictation shortcut: another shortcut that dictates
     /// exactly as `dictation_hotkey` does. Unbound by default and ignored
     /// while its Labs toggle is off.
@@ -537,6 +541,7 @@ impl Default for AppSettings {
             translate_hotkey: None,
             translate_target: DEFAULT_TRANSLATE_TARGET.to_owned(),
             translate_speak: true,
+            paste_only_hotkey: None,
             second_dictation_hotkey: None,
             model_switch_other: None,
             model_switch_hotkey: None,
@@ -1946,6 +1951,35 @@ mod tests {
             AppSettings::load_from(&dir.path).unwrap().vocabulary,
             loaded.vocabulary
         );
+    }
+
+    #[test]
+    fn paste_only_claims_a_free_shortcut_only_while_yolo_mode_is_on_on_macos() {
+        let mut settings = AppSettings::default();
+        let binding = HotkeyBinding {
+            modifiers: HotkeyModifiers::option(),
+            key: Some(HotkeyKey::named("p")),
+        };
+        settings.paste_only_hotkey = Some(binding.clone());
+        assert_eq!(
+            settings.runtime_hotkeys().paste_only,
+            None,
+            "YOLO mode is off"
+        );
+        settings.labs.yolo_mode = true;
+        let live = cfg!(target_os = "macos") && crate::labs::Feature::YoloMode.saved_on(&settings);
+        assert_eq!(
+            settings.runtime_hotkeys().paste_only,
+            live.then(|| binding.runtime())
+        );
+        settings.dictation_hotkey = binding;
+        assert_eq!(
+            settings.runtime_hotkeys().paste_only,
+            None,
+            "a shared chord never registers"
+        );
+        settings.repair_paste_only_hotkey();
+        assert_eq!(settings.paste_only_hotkey.is_none(), live);
     }
 
     #[test]

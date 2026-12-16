@@ -1015,6 +1015,11 @@ pub fn listen(
                     indicator,
                     &mut release,
                 )?;
+                // Labs › YOLO mode's paste-only shortcut: this capture's paste
+                // never presses Return, as a command's capture never does.
+                if accepted && shortcut == Shortcut::PasteOnly && action == HotkeyAction::Start {
+                    dictation_worker.set_started_by_shortcut(false);
+                }
                 if !accepted {
                     hotkeys.suspend(shortcut);
                 }
@@ -1471,6 +1476,7 @@ mod tests {
             second: Some(DictationHotkey::new(base, true, control)),
             raw: None,
             translate: None,
+            paste_only: None,
             extra: std::array::from_fn(|_| None),
             caps_lock: DictationHotkey::new(base, false, RuntimeHotkey::default()),
             caps_lock_enabled: false,
@@ -1522,6 +1528,7 @@ mod tests {
             second: None,
             raw: None,
             translate: None,
+            paste_only: None,
             extra: std::array::from_fn(|_| None),
             caps_lock: DictationHotkey::new(base, false, RuntimeHotkey::default()),
             caps_lock_enabled: false,
@@ -1784,6 +1791,7 @@ mod tests {
             second: None,
             raw: None,
             translate: None,
+            paste_only: None,
             extra: std::array::from_fn(|_| None),
             caps_lock,
             caps_lock_enabled: true,
@@ -2076,6 +2084,7 @@ mod tests {
             second: None,
             raw: None,
             translate: None,
+            paste_only: None,
             extra: std::array::from_fn(|_| None),
             caps_lock: DictationHotkey::new(base, false, RuntimeHotkey::default()),
             caps_lock_enabled: false,

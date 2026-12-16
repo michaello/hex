@@ -212,6 +212,12 @@ pub(super) const KEYS: &[Key] = &[
          none (the default) turns it off",
     ),
     optional(
+        "paste_only_hotkey",
+        Kind::Shortcut(HotkeySlot::PasteOnly),
+        "Labs: a shortcut that dictates like dictation_hotkey but never presses Return after \
+         the paste (with labs.yolo_mode; macOS); none (the default) turns it off",
+    ),
+    optional(
         "model_switch_hotkey",
         Kind::Shortcut(HotkeySlot::ModelSwitch),
         "Labs: the shortcut that swaps dictation to the other speech model and language, \
