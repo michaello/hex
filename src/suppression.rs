@@ -405,6 +405,23 @@ impl InputActivity {
 }
 
 impl InputMonitor {
+    #[cfg(test)]
+    pub(crate) fn for_shortcut_test() -> (Self, impl Fn(InputEvent, CaptureInstant)) {
+        let (sender, events) = mpsc::channel();
+        let pending = PendingInputEvents::default();
+        let sink = InputSink::new(sender, pending.clone(), ListenerWake::default());
+        let monitor = Self {
+            events,
+            activity: InputActivity::default(),
+            pending,
+            policy: Default::default(),
+            run_loop: Default::default(),
+            worker: None,
+            _physical_keys: None,
+        };
+        (monitor, move |event, at| assert!(sink.send(event, at)))
+    }
+
     /// `wake` is rung after each event is queued, so the listener's idle
     /// wait never sits on a press.
     pub fn start(wake: ListenerWake) -> Result<Self> {

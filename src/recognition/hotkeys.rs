@@ -10,6 +10,9 @@ use crate::audio::CaptureInstant;
 use crate::control::{PrintReply, PrintedTranscript};
 use crate::suppression::{DictationHotkey, HotkeyAction, InputEvent};
 
+mod finish_chord;
+pub(super) use finish_chord::FinishChord;
+
 /// One of the dictation shortcut machines.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Shortcut {
@@ -745,7 +748,7 @@ mod tests {
     use super::*;
     use crate::app_settings::{RuntimeHotkey, RuntimeHotkeys};
 
-    fn hotkeys() -> Hotkeys {
+    pub(super) fn hotkeys() -> Hotkeys {
         let base = CaptureInstant::ZERO;
         let option = RuntimeHotkey {
             modifiers: crate::app_settings::HotkeyModifiers::option(),

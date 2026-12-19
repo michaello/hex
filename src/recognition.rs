@@ -212,6 +212,7 @@ pub fn listen(
     // after queuing, so the pass's idle wait ends for whichever comes first.
     let wake = crate::dictation::listener_wake::ListenerWake::default();
     let input_monitor = InputMonitor::start(wake.clone())?;
+    let mut chord = hotkeys::FinishChord::default();
     let mut context = ContextWatch::start(input_monitor.activity.clone());
     let mut hotkeys = Hotkeys::new(
         DictationHotkey::new(
@@ -886,7 +887,7 @@ pub fn listen(
                 host.shortcut_at(action, CaptureInstant::now(), &input);
             }
         }
-        while let Ok(observed) = input_monitor.events.try_recv() {
+        while let Some(observed) = chord.next(&input_monitor, &hotkeys) {
             let _acknowledge = input_monitor.acknowledge_after(observed);
             let input_event = observed.event;
             let capture_at = observed.capture_at;
@@ -950,9 +951,7 @@ pub fn listen(
             {
                 continue;
             }
-            // An Annotate capture never takes the dictation shortcut: it
-            // dictates as usual while the capture records, the capture's own
-            // narration hearing the same microphone timeline.
+            // Annotate shares the microphone timeline with dictation.
             for (shortcut, action) in hotkeys.process(input_event, capture_at) {
                 // Submission snapshots the Return gate, so disarm it before finishing.
                 if hotkeys.finishes_without_return(shortcut, action) {
