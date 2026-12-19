@@ -13,7 +13,10 @@ pub(super) enum Cue {
     Off,
     WaitingForAudio,
     Ready,
-    Playing(Instant),
+    Playing {
+        last: Instant,
+        elapsed: Duration,
+    },
 }
 
 impl Cue {
@@ -39,13 +42,20 @@ impl Cue {
     fn strength(&mut self, now: Instant) -> f32 {
         // Start on the first drawn frame so a cold GPU cannot eat the cue.
         if matches!(self, Self::Ready) {
-            *self = Self::Playing(now);
+            *self = Self::Playing {
+                last: now,
+                elapsed: Duration::ZERO,
+            };
         }
-        let Self::Playing(start) = self else {
+        let Self::Playing { last, elapsed } = self else {
             return 0.0;
         };
-        let elapsed = now.saturating_duration_since(*start);
-        if elapsed >= DURATION {
+        // Bound long frame gaps so a stalled first draw cannot skip the peak.
+        *elapsed += now
+            .saturating_duration_since(*last)
+            .min(Duration::from_millis(50));
+        *last = now;
+        if *elapsed >= DURATION {
             *self = Self::Off;
             return 0.0;
         }
@@ -78,7 +88,6 @@ impl Hud {
                     self.layout,
                     self.position,
                     controls.extension(self.hover.progress()),
-                    crate::rune_ui::live_text::has_words(),
                 );
             }
         }
@@ -88,13 +97,7 @@ impl Hud {
 
 // Transform the shared frame so the shader, clipboard and hover hit targets
 // agree. Keep the edge nearest the menu bar or Dock fixed during the zoom.
-fn enlarge(
-    frame: &mut DotFrame,
-    layout: Layout,
-    position: IndicatorPosition,
-    extra: f32,
-    words: bool,
-) {
+fn enlarge(frame: &mut DotFrame, layout: Layout, position: IndicatorPosition, extra: f32) {
     let pose = &mut frame.pose;
     let amount = frame.start_glow;
     pose.width += (frame.tuning.width - pose.width) * amount;
@@ -103,15 +106,10 @@ fn enlarge(
     let y = WINDOW.1 * 0.5 + layout.center[1];
     let bottom = position == IndicatorPosition::Bottom;
     let room = if bottom { y } else { WINDOW.1 - y };
-    let growth = if words {
-        super::LIVE_TEXT_GAP - 1.0
-    } else {
-        (PEAK_SCALE - 1.0) * pose.height
-    };
     let limit = ((x - MARGIN) / half)
         .min((WINDOW.0 - x - MARGIN) / (half + extra))
         .min(0.5 + (room - MARGIN) / pose.height)
-        .min(1.0 + growth / pose.height)
+        .min(PEAK_SCALE)
         .max(1.0);
     pose.scale = (pose.scale + (PEAK_SCALE - pose.scale) * amount).min(limit);
     let offset = (pose.scale - 1.0).max(0.0) * pose.height * 0.5;
@@ -139,7 +137,6 @@ mod tests {
             layout,
             IndicatorPosition::Top,
             controls.extension(0.0),
-            false,
         );
         let [x, y, w, h] = WingGeom::compute(&frame, layout, controls, 0.0, false).pill_rect;
         assert_eq!(frame.pose.scale, 3.0);
@@ -148,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn cue_keeps_hover_buttons_aligned_and_clear_of_live_words() {
+    fn cue_keeps_hover_buttons_aligned() {
         let mut frame = IndicatorModel::new(Tuning::default(), Instant::now()).frame();
         frame.start_glow = 1.0;
         let controls = Controls {
@@ -157,25 +154,25 @@ mod tests {
             paste_only: true,
         };
         let layout = Layout::default();
-        for words in [false, true] {
-            let mut frame = frame.clone();
-            let extra = controls.extension(1.0);
-            enlarge(&mut frame, layout, IndicatorPosition::Bottom, extra, words);
-            let geom = WingGeom::compute(&frame, layout, controls, 1.0, true);
-            let uniforms = DotUniforms::new_with_hud(
-                &frame,
-                layout,
-                Target::whole((640, 256), 2.0),
-                true,
-                extra,
-            );
-            let [x, y, w, h] = geom.pill_rect;
-            assert!(x + w <= WINDOW.0 - MARGIN + 0.001);
-            assert!((y + h * 0.5 - WINDOW.1 * 0.5 - uniforms.plate_layout[1]).abs() < 0.001);
-            assert_eq!(uniforms.wing[2], 1.0);
-            if words {
-                assert!(h - frame.pose.height < crate::rune_hud::LIVE_TEXT_GAP);
-            }
-        }
+
+        let extra = controls.extension(1.0);
+        enlarge(&mut frame, layout, IndicatorPosition::Bottom, extra);
+        let geom = WingGeom::compute(&frame, layout, controls, 1.0, true);
+        let uniforms =
+            DotUniforms::new_with_hud(&frame, layout, Target::whole((640, 256), 2.0), true, extra);
+        let [x, y, w, h] = geom.pill_rect;
+        assert!(x + w <= WINDOW.0 - MARGIN + 0.001);
+        assert!((y + h * 0.5 - WINDOW.1 * 0.5 - uniforms.plate_layout[1]).abs() < 0.001);
+        assert_eq!(uniforms.wing[2], 1.0);
+    }
+
+    #[test]
+    fn a_stalled_first_draw_does_not_skip_the_pulse() {
+        let mut cue = Cue::Ready;
+        let start = Instant::now();
+        assert_eq!(cue.strength(start), 0.0);
+        assert!(cue.strength(start + Duration::from_secs(1)) > 0.5);
+        assert!(cue.strength(start + Duration::from_millis(1050)) > 0.9);
+        assert_eq!(cue.strength(start + Duration::from_millis(1100)), 1.0);
     }
 }

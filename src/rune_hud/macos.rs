@@ -274,8 +274,9 @@ impl DictationIndicatorUi {
             return;
         }
         self.hud.overlay.update_if(|hud, _| {
+            let hovered = hud.hover.hovered;
             hud.sync_placement();
-            false
+            hovered != hud.hover.hovered
         });
     }
 
@@ -466,6 +467,25 @@ impl Hud {
         });
     }
 
+    pub(super) fn track_hover(&mut self, origin: (f64, f64), pointer: (f64, f64)) {
+        // Click-through panels may receive no enter event until a button exists.
+        if !self.can_hover_lock() {
+            return;
+        }
+        let Some(frame) = &self.drawn else { return };
+        let [x, y, w, h] = super::hover_lock::WingGeom::compute(
+            frame,
+            self.layout,
+            super::hover_lock::Controls::for_hud(self),
+            self.hover.progress(),
+            self.hover.hovered,
+        )
+        .hover_sensor;
+        let px = (pointer.0 - origin.0) as f32;
+        let py = (origin.1 - pointer.1) as f32;
+        self.set_hovered((x..x + w).contains(&px) && (y..y + h).contains(&py));
+    }
+
     pub(super) fn place_on_pointer_screen(&mut self, overlay: &OverlayHandle<Hud>) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -518,7 +538,18 @@ impl Hud {
                 || hud_placement::place(Default::default(), &metrics, content, bottom, gap),
             ),
         };
-        set_live_text(live_text_beside(&placed, &metrics, content, primary_top));
+        self.track_hover(placed.top_left, pointer);
+        let mut spot = live_text_beside(&placed, &metrics, content, primary_top);
+        // Keep early words clear of the growing waveform on either screen edge.
+        if let Spot::Global { y, .. } = &mut spot
+            && let Some(frame) = &self.drawn
+        {
+            *y += 2.0 * frame.start_offset;
+        }
+        if spot != super::live_text_place() {
+            set_live_text(spot);
+            crate::rune_ui::live_text::follow_waveform(spot);
+        }
         // `placed` carries the display's absolute coordinates, so moving the
         // pointer to another display changes it (a mirrored set is one
         // NSScreen); the pinned display is re-sent with the new rect.

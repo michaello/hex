@@ -168,8 +168,12 @@ static LIVE: std::sync::OnceLock<rune::OverlayHandle<Plate>> = std::sync::OnceLo
 static WORDS: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
-pub(crate) fn has_words() -> bool {
-    WORDS.load(Ordering::Acquire)
+pub(crate) fn follow_waveform(spot: Spot) {
+    if WORDS.load(Ordering::Acquire)
+        && let Some(overlay) = LIVE.get()
+    {
+        spot.apply(overlay);
+    }
 }
 
 /// Where the plate goes, kept for a failure notice that appears after

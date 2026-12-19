@@ -1551,6 +1551,17 @@ fn hud_cancel_click_discards_a_held_or_hands_free_recording() {
                 rune::Runtime::new(hud, hover_lock::view, WINDOW, rune::Env::new(true, 1.0));
             rt.frame(0.0);
             assert!(rt.hit_regions().is_empty());
+            let origin = (-800.0, 900.0);
+            rt.state.track_hover(origin, origin);
+            assert!(!rt.state.hover.hovered);
+            rt.state.track_hover(
+                origin,
+                (
+                    origin.0 + f64::from(WINDOW.0) * 0.5,
+                    origin.1 - f64::from(WINDOW.1) * 0.5,
+                ),
+            );
+            assert!(rt.state.hover.hovered);
             rt.pointer_move(WINDOW.0 * 0.5, WINDOW.1 * 0.5);
             rt.frame(0.016);
             assert!(rt.state.hover.hovered);
