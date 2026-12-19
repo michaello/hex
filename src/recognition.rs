@@ -954,6 +954,10 @@ pub fn listen(
             // dictates as usual while the capture records, the capture's own
             // narration hearing the same microphone timeline.
             for (shortcut, action) in hotkeys.process(input_event, capture_at) {
+                // Submission snapshots the Return gate, so disarm it before finishing.
+                if hotkeys.finishes_without_return(shortcut, action) {
+                    dictation_worker.set_started_by_shortcut(false);
+                }
                 let (raw, print) = hotkeys.resolve_action(shortcut, action);
                 // Only a physical edge from the owner of a shortcut recording.
                 // Control requests also use CancelShortcut, but never come here.
@@ -997,15 +1001,7 @@ pub fn listen(
                     action,
                     raw,
                     print,
-                    match shortcut {
-                        // Labs › Each shortcut picks a mode (macOS: the extra
-                        // shortcuts' own Lab).
-                        #[cfg(target_os = "macos")]
-                        Shortcut::Extra(index) if action == HotkeyAction::Start => {
-                            crate::app_settings::extra_dictation_picked_mode(index)
-                        }
-                        _ => None,
-                    },
+                    shortcut.picked_mode(action),
                     capture_at,
                     &input,
                     &dictation_worker,
@@ -1015,8 +1011,6 @@ pub fn listen(
                     indicator,
                     &mut release,
                 )?;
-                // Labs › YOLO mode's paste-only shortcut: this capture's paste
-                // never presses Return, as a command's capture never does.
                 if accepted && shortcut == Shortcut::PasteOnly && action == HotkeyAction::Start {
                     dictation_worker.set_started_by_shortcut(false);
                 }

@@ -32,6 +32,16 @@ pub(super) enum Shortcut {
 }
 
 impl Shortcut {
+    /// Labs › Each shortcut picks a mode, on the starting press alone.
+    pub(super) fn picked_mode(self, action: HotkeyAction) -> Option<String> {
+        if let Self::Extra(index) = self
+            && action == HotkeyAction::Start
+        {
+            return crate::app_settings::extra_dictation_picked_mode(index);
+        }
+        None
+    }
+
     /// Every machine in matching order: the fixed shortcuts first, then the
     /// extra dictation rows.
     fn all() -> impl Iterator<Item = Self> {
@@ -58,6 +68,8 @@ impl Shortcut {
 pub(super) struct ActiveCapture {
     pub(super) shortcut: Shortcut,
     pub(super) raw: bool,
+    // The paste-only shortcut joined this dictation before its release.
+    paste_only: bool,
     pub(super) print: Option<PrintReply>,
 }
 
@@ -529,6 +541,7 @@ impl Hotkeys {
         self.active = Some(ActiveCapture {
             shortcut,
             raw,
+            paste_only: false,
             print,
         });
     }
@@ -550,6 +563,7 @@ impl Hotkeys {
                 self.active = Some(ActiveCapture {
                     shortcut: Shortcut::Dictation,
                     raw: false,
+                    paste_only: false,
                     print: Some(print),
                 });
             }
@@ -630,6 +644,14 @@ impl Hotkeys {
         }
     }
 
+    pub(super) fn finishes_without_return(&self, shortcut: Shortcut, action: HotkeyAction) -> bool {
+        matches!(action, HotkeyAction::Finish | HotkeyAction::FinishNow)
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.shortcut == shortcut && active.paste_only)
+    }
+
     /// Feeds one input to every machine, and returns what each did with
     /// which machine it was. A machine that starts while another records
     /// stands down until its keys come up, and only the dictation machine
@@ -652,6 +674,19 @@ impl Hotkeys {
             match machine.process(event, at) {
                 Some(HotkeyAction::Start) if others_recording => {
                     machine.suspend();
+                    // A second shortcut cannot start another capture. YOLO's
+                    // paste-only shortcut can instead finish a locked dictation
+                    // or opt a held one out of Return until the trigger lifts.
+                    if shortcut == Shortcut::PasteOnly
+                        && self.dictation.is_recording()
+                        && let Some(active) = self.active.as_mut()
+                        && active.shortcut == Shortcut::Dictation
+                    {
+                        active.paste_only = true;
+                        if let Some(finish) = self.dictation.finish_hands_free() {
+                            actions.push((Shortcut::Dictation, finish));
+                        }
+                    }
                 }
                 // Every machine carries the shared Paste Last and model switch
                 // keys; one action is enough.
@@ -755,6 +790,80 @@ mod tests {
         assert!(extra.lock());
         machines.extra[0] = Some(extra);
         assert_eq!(machines.recording_cancel(), Some(escape));
+    }
+
+    #[test]
+    fn paste_only_finishes_a_globe_tap_or_modifies_a_hold_for_one_capture() {
+        use crate::app_settings::{
+            CONTROL_KEY_MASK as CTRL, FUNCTION_KEY_MASK as GLOBE, HotkeyModifiers, RuntimeHotkeys,
+        };
+
+        let base = CaptureInstant::from_nanos(170_000_000_000);
+        let at = |ms: u64| base + Duration::from_millis(ms);
+        let globe = RuntimeHotkey {
+            modifiers: HotkeyModifiers {
+                function: true,
+                ..Default::default()
+            },
+            key_code: None,
+        };
+        let chord = RuntimeHotkey {
+            modifiers: HotkeyModifiers {
+                function: true,
+                ..HotkeyModifiers::control()
+            },
+            key_code: None,
+        };
+        for (toggle, release_control_first) in [(true, false), (false, false), (false, true)] {
+            let mut machines = hotkeys();
+            machines.configure_with(
+                RuntimeHotkeys {
+                    dictation: globe,
+                    paste_only: Some(chord),
+                    ..Default::default()
+                },
+                base,
+            );
+            machines.dictation.set_toggle(toggle);
+            let start = (Shortcut::Dictation, HotkeyAction::Start);
+            let finish = (Shortcut::Dictation, HotkeyAction::Finish);
+            assert_eq!(machines.process(InputEvent::Flags(GLOBE), at(0)), [start]);
+            machines.resolve_action(start.0, start.1);
+            if toggle {
+                assert!(machines.process(InputEvent::Flags(0), at(100)).is_empty());
+                assert!(
+                    machines
+                        .process(InputEvent::Flags(CTRL), at(900))
+                        .is_empty()
+                );
+            }
+            let mut actions = machines.process(InputEvent::Flags(CTRL | GLOBE), at(1000));
+            if !toggle {
+                assert!(actions.is_empty());
+                if release_control_first {
+                    assert!(
+                        machines
+                            .process(InputEvent::Flags(GLOBE), at(1050))
+                            .is_empty()
+                    );
+                }
+                actions = machines.process(
+                    InputEvent::Flags(if release_control_first { 0 } else { CTRL }),
+                    at(1100),
+                );
+            }
+            assert_eq!(actions, [finish]);
+            assert!(machines.finishes_without_return(finish.0, finish.1));
+            machines.resolve_action(finish.0, finish.1);
+            assert!(machines.process(InputEvent::Flags(0), at(1200)).is_empty());
+            assert!(!machines.any_recording());
+            assert_eq!(
+                machines.process(InputEvent::Flags(GLOBE), at(2000)),
+                [start]
+            );
+            machines.resolve_action(start.0, start.1);
+            assert!(!machines.finishes_without_return(finish.0, finish.1));
+        }
     }
 
     /// Labs › Cancel in any mode: the saved cancel shortcut reaches the
