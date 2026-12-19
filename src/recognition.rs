@@ -951,15 +951,13 @@ pub fn listen(
             {
                 continue;
             }
-            // Annotate shares the microphone timeline with dictation.
-            for (shortcut, action) in hotkeys.process(input_event, capture_at) {
-                // Submission snapshots the Return gate, so disarm it before finishing.
-                if hotkeys.finishes_without_return(shortcut, action) {
-                    dictation_worker.set_started_by_shortcut(false);
-                }
-                let (raw, print) = hotkeys.resolve_action(shortcut, action);
-                // Only a physical edge from the owner of a shortcut recording.
-                // Control requests also use CancelShortcut, but never come here.
+            let actions = hotkeys.process_input(input_event, capture_at, || {
+                dictation_worker.select_paste_only();
+                indicator.send(DictationIndicatorEvent::PasteOnly);
+            });
+            for (shortcut, action) in actions {
+                let (raw, print) = hotkeys.resolve_input_action(shortcut, action, capture_at);
+                // Only a physical cancel reaches the cancelled-words writer.
                 #[cfg(hex_capture)]
                 if action == HotkeyAction::CancelShortcut
                     && shortcut != Shortcut::Translate
@@ -1011,7 +1009,8 @@ pub fn listen(
                     &mut release,
                 )?;
                 if accepted && shortcut == Shortcut::PasteOnly && action == HotkeyAction::Start {
-                    dictation_worker.set_started_by_shortcut(false);
+                    dictation_worker.select_paste_only();
+                    indicator.send(DictationIndicatorEvent::PasteOnly);
                 }
                 if !accepted {
                     hotkeys.suspend(shortcut);

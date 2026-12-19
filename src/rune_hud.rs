@@ -1301,9 +1301,10 @@ impl Compositor<Hud> for HudCompositor {
 
         #[cfg(target_os = "macos")]
         {
-            let controls = hover_lock::Controls::current();
+            let controls = hover_lock::Controls::for_hud(&f.rt.state);
             let glass_hud = controls.glass;
             if !controls.enabled()
+                && !controls.paste_only
                 && !f.rt.state.hover.ui_visible()
                 && !f.rt.state.hover.ui_built()
                 && !f.rt.state.hover.zone_mounted()
@@ -1376,8 +1377,8 @@ impl Compositor<Hud> for HudCompositor {
             let geom =
                 hover_lock::WingGeom::compute(&drawn, layout, controls, hover_progress, hovered);
             let want_zone = can_hover && drawn.pose.opacity > 0.005;
-            let sensor_moved =
-                want_zone && zone_mounted && hud.hover.sensor_moved(geom.hover_sensor);
+            let sensor_moved = ((want_zone && zone_mounted) || controls.paste_only)
+                && hud.hover.sensor_moved(geom.hover_sensor);
             let uniforms = {
                 let p = painter(&mut self.gpu, f);
                 p.write_with_hud(
@@ -1421,7 +1422,7 @@ impl Compositor<Hud> for HudCompositor {
                 || zone_mounted != want_zone
                 || sensor_moved
                 || submit_stale
-                || (!controls.enabled() && ui_built);
+                || (!controls.enabled() && !controls.paste_only && ui_built);
             f.rt.state.drawn = Some(drawn);
             if view_dirty {
                 f.rt.invalidate();

@@ -19,6 +19,7 @@ use crate::rune_hud::hud_placement::Layout;
 pub(super) struct Controls {
     pub(super) glass: bool,
     pub(super) cancel: bool,
+    pub(super) paste_only: bool,
 }
 
 impl Controls {
@@ -26,6 +27,14 @@ impl Controls {
         Self {
             glass: crate::labs::liquid_glass_hud(),
             cancel: crate::labs::hud_cancel(),
+            paste_only: false,
+        }
+    }
+
+    pub(super) fn for_hud(hud: &Hud) -> Self {
+        Self {
+            paste_only: hud.model.is_paste_only() && hud.layout.island.is_none(),
+            ..Self::current()
         }
     }
 
@@ -37,6 +46,18 @@ impl Controls {
 pub(super) fn enabled() -> bool {
     Controls::current().enabled()
 }
+
+// A passive clipboard sits between the dots and any hover buttons.
+const BADGE_SPACE: f32 = 20.0;
+const BADGE_SIZE: f32 = 14.0;
+static CLIPBOARD: Icon = Icon {
+    name: "hex-hud-paste-only",
+    view: 16.0,
+    body: concat!(
+        r#"<path d="M5.5 3H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 12 3h-1.5M5.5 8h5M5.5 10.5h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+        r#"<rect x="5.5" y="1.5" width="5" height="3" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
+    ),
+};
 
 /// Snappy spring for revealing and hiding the right hover wing.
 const HOVER_SPRING: Spec = Spec::new(0.24, 0.14);
@@ -218,17 +239,12 @@ impl HoverState {
         self.zone_mounted.store(false, Ordering::Release);
     }
 
-    fn record_zone(&self, sensor: [f32; 4], ui_visible: bool) {
+    fn record_view(&self, sensor: [f32; 4], zone: bool, ui_visible: bool) {
         for (slot, value) in self.mounted_sensor.iter().zip(sensor) {
             slot.store(value.to_bits(), Ordering::Release);
         }
-        self.zone_mounted.store(true, Ordering::Release);
+        self.zone_mounted.store(zone, Ordering::Release);
         self.ui_built.store(ui_visible, Ordering::Release);
-    }
-
-    fn record_retracting(&self) {
-        self.zone_mounted.store(false, Ordering::Release);
-        self.ui_built.store(true, Ordering::Release);
     }
 
     /// Whether live hands-free state changed while hover controls are shown.
@@ -253,6 +269,7 @@ impl HoverState {
 pub(super) struct WingGeom {
     /// Extra pill width added to the right of the dot field (unscaled plate pt).
     pub(super) right_ext: f32,
+    pub(super) badge: Option<[f32; 3]>,
     /// Main pill bounding rect `[x, y, w, h]` in window points.
     #[cfg(test)]
     pub(super) pill_rect: [f32; 4],
@@ -273,7 +290,12 @@ impl WingGeom {
         let pose = &frame.pose;
         let wing = SINGLE_WING * (u8::from(controls.glass) + u8::from(controls.cancel)) as f32;
         let t = progress.max(0.0);
-        let right_ext = wing * t;
+        let badge_space = if controls.paste_only {
+            BADGE_SPACE
+        } else {
+            0.0
+        };
+        let right_ext = badge_space + wing * t;
 
         let fit = layout.fit.max(0.01);
         let scale = pose.scale.max(0.001) * fit;
@@ -295,6 +317,11 @@ impl WingGeom {
         #[cfg(test)]
         let pill_rect = [pill_x, pill_y, pill_w, pill_h];
 
+        let badge = controls.paste_only.then(|| {
+            let size = BADGE_SIZE * scale;
+            let cx = pill_x + (pose.width + BADGE_SPACE * 0.4) * scale;
+            [cx - size * 0.5, pill_cy - size * 0.5, size]
+        });
         let btn = BTN_SIZE * scale;
         let inset = BTN_END_INSET * scale;
         let btn_y = pill_cy - btn * 0.5;
@@ -307,7 +334,7 @@ impl WingGeom {
         // the full target right-wing extent so moving toward Lock / Submit
         // mid-animation never drops hover.
         let target_right_ext = if hovered { wing } else { 0.0 };
-        let extra_right = (target_right_ext - right_ext).max(0.0) * scale;
+        let extra_right = (target_right_ext - wing * t).max(0.0) * scale;
         let min_x = (pill_x - HOVER_HALO).max(0.0);
         let max_x = (pill_x + pill_w + extra_right + HOVER_HALO).min(WINDOW.0);
         let min_y = (pill_y - HOVER_HALO).max(0.0);
@@ -321,6 +348,7 @@ impl WingGeom {
 
         Self {
             right_ext,
+            badge,
             #[cfg(test)]
             pill_rect,
             action_btn,
@@ -350,8 +378,10 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
 
     let can_hover = hud.can_hover_lock();
     let ui_visible = hud.hover.ui_visible();
-    let controls = Controls::current();
-    if !controls.enabled() || crate::labs::classic_indicator() || !(can_hover || ui_visible) {
+    let controls = Controls::for_hud(hud);
+    if crate::labs::classic_indicator()
+        || !(controls.paste_only || (controls.enabled() && (can_hover || ui_visible)))
+    {
         hud.hover.clear_view_flags();
         return root;
     }
@@ -373,6 +403,19 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
         hud.hover.progress(),
         hud.hover.hovered,
     );
+    let root = if let Some([x, y, size]) = geom.badge {
+        root.description(tr("Paste only")).child(
+            rune::icon(&CLIPBOARD, size)
+                .key("hud-paste-only")
+                .absolute(x, y)
+                .color(rgba(1.0, 1.0, 1.0, 0.92))
+                .opacity(pose.opacity)
+                .transition(Transition::none())
+                .a11y_hidden(),
+        )
+    } else {
+        root
+    };
     let action_btn = ui_visible.then(|| {
         // A wing closing after Submit keeps Submit's glyph: nothing records any
         // more, and Lock would flash in its place as it goes.
@@ -392,7 +435,8 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
     });
 
     if can_hover {
-        hud.hover.record_zone(geom.hover_sensor, ui_visible);
+        hud.hover
+            .record_view(geom.hover_sensor, true, ui_visible || controls.paste_only);
         let [hx, hy, hw, hh] = geom.hover_sensor;
         let mut zone = el()
             .key("hud-hover-zone")
@@ -415,7 +459,7 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
         return root.child(zone);
     }
 
-    hud.hover.record_retracting();
+    hud.hover.record_view(geom.hover_sensor, false, true);
     if let (Some((submit, btn_opacity, btn_scale, clickable)), Some(rect)) =
         (action_btn, geom.action_btn)
     {
@@ -671,6 +715,7 @@ mod tests {
             Controls {
                 glass: true,
                 cancel: false,
+                paste_only: false,
             },
             1.0,
             true,
@@ -690,6 +735,7 @@ mod tests {
             Controls {
                 glass: true,
                 cancel: false,
+                paste_only: false,
             },
             0.0,
             false,

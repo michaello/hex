@@ -36,6 +36,8 @@ pub enum DictationIndicatorEvent {
     /// Whether the active dictation is currently held (finger down in Hold
     /// mode) rather than hands-free locked/toggle.
     Holding(bool),
+    /// This recording will paste without pressing Return.
+    PasteOnly,
     Started,
     Meter {
         average: f32,
@@ -138,7 +140,10 @@ enum HudState {
     /// Idle and hidden; the scope may still be fading out its last look.
     Hidden,
     /// Actively capturing audio; earlier accepted jobs may still be running.
-    Recording { jobs: BTreeSet<u64> },
+    Recording {
+        jobs: BTreeSet<u64>,
+        paste_only: bool,
+    },
     /// No active capture, with at least one transcription/processing job in
     /// flight.
     Transcribing { jobs: BTreeSet<u64> },
@@ -159,7 +164,7 @@ enum JobOutcome {
 impl HudState {
     fn take_jobs(&mut self) -> BTreeSet<u64> {
         match self {
-            Self::Recording { jobs } | Self::Transcribing { jobs } => std::mem::take(jobs),
+            Self::Recording { jobs, .. } | Self::Transcribing { jobs } => std::mem::take(jobs),
             Self::Hidden | Self::Completed { .. } | Self::Failed { .. } => BTreeSet::new(),
         }
     }
@@ -266,6 +271,16 @@ impl IndicatorModel {
         }
     }
 
+    pub fn is_paste_only(&self) -> bool {
+        matches!(
+            self.state,
+            HudState::Recording {
+                paste_only: true,
+                ..
+            }
+        )
+    }
+
     /// Whether the HUD is actively recording and the user is holding the key
     /// (not locked/toggle).
     pub fn is_holding(&self) -> bool {
@@ -364,6 +379,11 @@ impl IndicatorModel {
         self.active = true;
         match event {
             DictationIndicatorEvent::Holding(_) => unreachable!(),
+            DictationIndicatorEvent::PasteOnly => {
+                if let HudState::Recording { paste_only, .. } = &mut self.state {
+                    *paste_only = true;
+                }
+            }
             DictationIndicatorEvent::Reset => {
                 self.state = HudState::Hidden;
                 self.loudness = SILENT;
@@ -381,7 +401,10 @@ impl IndicatorModel {
                 // HUD Lab and the playground send `DemoVoice` after this.
                 self.demo_voice = None;
                 let jobs = self.state.take_jobs();
-                self.state = HudState::Recording { jobs };
+                self.state = HudState::Recording {
+                    jobs,
+                    paste_only: false,
+                };
                 self.loudness = SILENT;
                 self.stage = Stage::Recording;
                 self.scope.set_crisp_start(crate::labs::liquid_glass_hud());
@@ -419,7 +442,7 @@ impl IndicatorModel {
     fn finish_capture(&mut self, now: Instant, failed: bool) {
         self.holding = false;
         match std::mem::replace(&mut self.state, HudState::Hidden) {
-            HudState::Recording { jobs } if !jobs.is_empty() => {
+            HudState::Recording { jobs, .. } if !jobs.is_empty() => {
                 self.state = HudState::Transcribing { jobs };
             }
             HudState::Transcribing { jobs } => {
@@ -437,7 +460,7 @@ impl IndicatorModel {
 
     fn finish_job(&mut self, job_id: u64, now: Instant, outcome: JobOutcome) {
         match &mut self.state {
-            HudState::Recording { jobs } => {
+            HudState::Recording { jobs, .. } => {
                 jobs.remove(&job_id);
             }
             HudState::Transcribing { jobs } => {

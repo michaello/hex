@@ -11,6 +11,7 @@ use crate::control::{PrintReply, PrintedTranscript};
 use crate::suppression::{DictationHotkey, HotkeyAction, InputEvent};
 
 mod finish_chord;
+mod paste_only;
 pub(super) use finish_chord::FinishChord;
 
 /// One of the dictation shortcut machines.
@@ -73,6 +74,7 @@ pub(super) struct ActiveCapture {
     pub(super) raw: bool,
     // The paste-only shortcut joined this dictation before its release.
     paste_only: bool,
+    globe_press: Option<CaptureInstant>,
     pub(super) print: Option<PrintReply>,
 }
 
@@ -545,6 +547,7 @@ impl Hotkeys {
             shortcut,
             raw,
             paste_only: false,
+            globe_press: None,
             print,
         });
     }
@@ -567,6 +570,7 @@ impl Hotkeys {
                     shortcut: Shortcut::Dictation,
                     raw: false,
                     paste_only: false,
+                    globe_press: None,
                     print: Some(print),
                 });
             }
@@ -647,6 +651,7 @@ impl Hotkeys {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn finishes_without_return(&self, shortcut: Shortcut, action: HotkeyAction) -> bool {
         matches!(action, HotkeyAction::Finish | HotkeyAction::FinishNow)
             && self
@@ -664,6 +669,12 @@ impl Hotkeys {
         event: InputEvent,
         at: CaptureInstant,
     ) -> Vec<(Shortcut, HotkeyAction)> {
+        if self.choose_paste_only(event, at) {
+            // A quick modifier join would otherwise discard the original
+            // capture as a chord and start a second one, losing its onset.
+            self.track_key_state(event, at);
+            return Vec::new();
+        }
         let mut actions = Vec::new();
         for shortcut in Shortcut::all() {
             // A Caps Lock machine whose Lab is off takes no input at all.

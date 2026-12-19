@@ -259,6 +259,7 @@ struct WorkerState {
     /// Whether the dictation shortcut, rather than `hex dictation`, started
     /// the capture now recording (Labs › YOLO mode).
     started_by_shortcut: bool,
+    paste_only: bool,
 }
 
 impl WorkerState {
@@ -381,6 +382,16 @@ impl DictationWorker {
     pub fn set_started_by_shortcut(&self, by_shortcut: bool) {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         state.started_by_shortcut = by_shortcut;
+        state.paste_only = false;
+    }
+
+    /// Suppress Return for this capture without changing ownership of
+    /// Escape, cancellation history, or how the clip is processed.
+    pub(crate) fn select_paste_only(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .paste_only = true;
     }
 
     #[cfg(hex_capture)]
@@ -483,7 +494,9 @@ impl DictationWorker {
         let language = selection.language.clone();
         let submitted_at = Instant::now();
         let audio_ms = clip.duration_ms();
-        let send_gate = (matches!(target, TranscriptionTarget::Paste) && state.started_by_shortcut)
+        let send_gate = (matches!(target, TranscriptionTarget::Paste)
+            && state.started_by_shortcut
+            && !state.paste_only)
             .then(|| {
                 let released_at = released_at.unwrap_or_else(Instant::now);
                 crate::dictation::yolo_mode::SendGate::open_at(released_at)
@@ -2030,7 +2043,7 @@ mod tests {
                 pending_pastes: 0,
                 skipped: BTreeSet::new(),
                 return_to: None,
-                started_by_shortcut: false,
+                ..Default::default()
             })),
             inference_worker: None,
             processor_workers: Vec::new(),

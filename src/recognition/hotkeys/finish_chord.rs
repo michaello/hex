@@ -87,7 +87,7 @@ impl Hotkeys {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::app_settings::{
         CONTROL_KEY_MASK as CTRL, FUNCTION_KEY_MASK as FN, HotkeyModifiers, RuntimeHotkeys,
@@ -95,7 +95,7 @@ mod tests {
     use crate::recognition::hotkeys::Shortcut;
     use crate::suppression::HotkeyAction;
 
-    fn locked() -> Hotkeys {
+    pub(in crate::recognition::hotkeys) fn globe_keys() -> Hotkeys {
         let mut hotkeys = super::super::tests::hotkeys();
         let globe = RuntimeHotkey {
             modifiers: HotkeyModifiers {
@@ -119,6 +119,11 @@ mod tests {
             CaptureInstant::ZERO,
         );
         hotkeys.dictation.set_toggle(true);
+        hotkeys
+    }
+
+    fn locked() -> Hotkeys {
+        let mut hotkeys = globe_keys();
         assert!(hotkeys.dictation.lock());
         hotkeys.begin_capture(Shortcut::Dictation, false);
         hotkeys

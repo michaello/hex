@@ -1363,6 +1363,55 @@ fn liquid_glass_starts_crisp_and_keeps_processing_and_island_stock() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn paste_only_badge_needs_no_hover_and_clears_at_the_end_of_capture() {
+    let _reset = ResetLiquidGlassLab;
+    for cancel in [false, true] {
+        crate::labs::apply(&crate::app_settings::LabsSettings {
+            hud_cancel: cancel,
+            ..Default::default()
+        });
+        let mut hud = hud(true);
+        let now = Instant::now();
+        hud.model.handle(HudEvent::Started, now, false);
+        for n in 1..=24 {
+            hud.drawn = Some(
+                hud.model
+                    .step(now + Duration::from_millis(n * 16), 0.016, false),
+            );
+        }
+        let mut rt = rune::Runtime::new(hud, hover_lock::view, WINDOW, rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.find("hud-paste-only").is_none());
+        rt.state.handle(HudEvent::PasteOnly);
+        rt.invalidate();
+        rt.frame(0.016);
+        assert!(rt.find("hud-paste-only").is_some());
+        assert!(rt.state.hover.ui_built());
+        assert!(!rt.state.hover.hovered);
+        assert!(rt.hit_regions().is_empty());
+        let controls = hover_lock::Controls::for_hud(&rt.state);
+        let frame = rt.state.drawn.as_ref().unwrap();
+        let geometry = |progress| {
+            hover_lock::WingGeom::compute(frame, rt.state.layout, controls, progress, true)
+        };
+        let start = geometry(0.0);
+        let end = geometry(1.0);
+        assert_eq!(start.badge, end.badge);
+        if cancel {
+            let [x, _, size] = end.badge.unwrap();
+            assert!(x + size < end.action_btn.unwrap()[0]);
+        }
+        rt.state.handle(HudEvent::Submitted { job_id: 1 });
+        rt.invalidate();
+        rt.frame(0.016);
+        assert!(rt.find("hud-paste-only").is_none());
+        rt.state.model.handle(HudEvent::Started, now, false);
+        assert!(!rt.state.model.is_paste_only());
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn hud_cancel_click_discards_a_held_or_hands_free_recording() {
     let _reset = ResetLiquidGlassLab;
     for glass in [false, true] {
