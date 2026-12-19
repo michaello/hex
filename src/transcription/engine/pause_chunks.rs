@@ -63,6 +63,7 @@ pub struct PauseChunks {
     commands: Sender<Command>,
     segmenter: PauseSegmenter,
     scanned: usize,
+    pending_period: Option<Range<usize>>,
     sealed_end: usize,
     submitted: usize,
     finished: bool,
@@ -87,6 +88,7 @@ impl PauseChunks {
             commands,
             segmenter: PauseSegmenter::for_dictation(),
             scanned: 0,
+            pending_period: None,
             sealed_end: 0,
             submitted: 0,
             finished: false,
@@ -96,24 +98,16 @@ impl PauseChunks {
     /// Scans newly available 16 kHz audio in final-clip coordinates and
     /// enqueues any newly sealed pause-separated chunk to the engine.
     pub(crate) fn observe(&mut self, recorded: &[f32]) {
-        // Let the worker check a period with following speech during capture.
-        // Never wait on release: unscanned audio remains in the ordinary tail.
-        let lookahead = if pause_periods::enabled(&self.selection) {
-            pause_periods::LOOKAHEAD
-        } else {
-            0
-        };
-        let end = recorded.len().saturating_sub(lookahead);
-        if end <= self.scanned {
+        if recorded.len() <= self.scanned {
             return;
         }
-        let fresh = &recorded[self.scanned..end];
-        self.scanned = end;
+        let fresh = &recorded[self.scanned..];
+        self.scanned = recorded.len();
         for block in fresh.chunks(FRAME_SAMPLES) {
             let Some(cut) = self.segmenter.push(block) else {
                 continue;
             };
-            if cut <= self.sealed_end || cut > end {
+            if cut <= self.sealed_end || cut > recorded.len() {
                 continue;
             }
             if self.in_flight.load(Ordering::Acquire) >= MAX_IN_FLIGHT_CHUNKS {
@@ -122,28 +116,56 @@ impl PauseChunks {
             }
             let samples = recorded[self.sealed_end..cut].to_vec();
             let screen_terms = (self.screen_terms)();
-            self.in_flight.fetch_add(1, Ordering::AcqRel);
-            self.requests.fetch_add(1, Ordering::AcqRel);
-            let command = Command::PreEncodeChunk(PreEncodeChunk {
-                session: self.id,
-                selection: self.selection.clone(),
-                cancel: self.cancel.clone(),
-                in_flight: self.in_flight.clone(),
-                samples,
-                following: recorded[cut..cut + lookahead].to_vec(),
-                screen_terms: screen_terms.clone(),
-            });
-            if self.commands.send(command).is_ok() {
+            if self.enqueue(samples, None, screen_terms.clone()) {
+                self.pending_period =
+                    pause_periods::enabled(&self.selection).then_some(self.sealed_end..cut);
                 self.sealed_end = cut;
                 self.submitted += 1;
                 match &self.heard {
                     Some(heard) => self.mixed_terms |= *heard != screen_terms,
                     None => self.heard = Some(screen_terms),
                 }
-            } else {
-                self.in_flight.fetch_sub(1, Ordering::AcqRel);
             }
         }
+        // A punctuation check never postpones a real cut or borrows its
+        // coverage. Skip it when the engine is busy or release comes first.
+        if let Some(span) = &self.pending_period
+            && let Some(audio) = recorded.get(span.start..span.end + pause_periods::LOOKAHEAD)
+            && self.in_flight.load(Ordering::Acquire) == 0
+        {
+            let span = self.pending_period.take().unwrap();
+            if audio.len() <= 35 * 16_000 {
+                self.enqueue(
+                    audio.to_vec(),
+                    Some(span),
+                    self.heard.clone().unwrap_or_default(),
+                );
+            }
+        }
+    }
+
+    fn enqueue(
+        &self,
+        samples: Vec<f32>,
+        check: Option<Range<usize>>,
+        screen_terms: Vec<String>,
+    ) -> bool {
+        self.in_flight.fetch_add(1, Ordering::AcqRel);
+        self.requests.fetch_add(1, Ordering::AcqRel);
+        let command = Command::PreEncodeChunk(PreEncodeChunk {
+            session: self.id,
+            selection: self.selection.clone(),
+            cancel: self.cancel.clone(),
+            in_flight: self.in_flight.clone(),
+            samples,
+            check,
+            screen_terms,
+        });
+        if self.commands.send(command).is_err() {
+            self.in_flight.fetch_sub(1, Ordering::AcqRel);
+            return false;
+        }
+        true
     }
 
     /// Whether the chunks were encoded against `selection`. A capture whose
@@ -232,7 +254,7 @@ pub(crate) struct PreEncodeChunk {
     pub(super) cancel: CancelToken,
     pub(super) in_flight: Arc<AtomicUsize>,
     pub(super) samples: Vec<f32>,
-    following: Vec<f32>,
+    check: Option<Range<usize>>,
     /// Labs › Words on screen's terms for this capture when it sealed.
     pub(super) screen_terms: Vec<String>,
 }
@@ -294,10 +316,27 @@ impl Drop for InFlightGuard {
 pub(super) fn handle_chunk(
     cache: &mut Option<ChunkCache>,
     chunk: PreEncodeChunk,
-    mut run_chunk: impl FnMut(&TranscriptionSelection, Vec<f32>, &CancelToken) -> Result<Heard, String>,
+    run_chunk: impl FnOnce(&TranscriptionSelection, Vec<f32>, &CancelToken) -> Result<Heard, String>,
 ) {
     let _guard = InFlightGuard(chunk.in_flight);
     if chunk.cancel.is_cancelled() {
+        return;
+    }
+    if let Some(span) = chunk.check {
+        if let Some(entry) = cache.as_mut()
+            && entry.session == chunk.session
+            && !entry.failed
+            && entry.spans.last() == Some(&span)
+            && let Some(text) = entry.texts.last()
+            && let Some(period) = Period::check(entry.texts.len() - 1, text, || {
+                let audio = trim_leading_silence(chunk.samples);
+                run_chunk(&chunk.selection, audio, &chunk.cancel)
+                    .ok()
+                    .map(|heard| heard.text)
+            })
+        {
+            entry.periods.push(period);
+        }
         return;
     }
     let entry = match cache {
@@ -325,9 +364,6 @@ pub(super) fn handle_chunk(
         entry.covered_samples += chunk_len;
         return;
     }
-    // Bound the optional second pass to Cohere's 35 second input limit.
-    let context = (!chunk.following.is_empty() && chunk_len + chunk.following.len() <= 35 * 16_000)
-        .then(|| [chunk.samples.as_slice(), &chunk.following].concat());
     let samples = trim_leading_silence(trim_trailing_silence(chunk.samples));
     let started = Instant::now();
     match run_chunk(&chunk.selection, samples, &chunk.cancel) {
@@ -335,14 +371,6 @@ pub(super) fn handle_chunk(
             let text = drop_silence_phrase(unheard, heard.text);
             let trimmed = text.trim();
             if !trimmed.is_empty() {
-                if let Some(period) = Period::check(entry.texts.len(), trimmed, || {
-                    let audio = trim_leading_silence(context?);
-                    run_chunk(&chunk.selection, audio, &chunk.cancel)
-                        .ok()
-                        .map(|heard| heard.text)
-                }) {
-                    entry.periods.push(period);
-                }
                 entry.texts.push(trimmed.to_string());
                 entry.languages.push(heard.language);
                 let start = entry.covered_samples;
@@ -920,28 +948,26 @@ mod tests {
         let mut chunks = PauseChunks::new(2, model, Arc::new(AtomicU64::new(0)), tx);
         let audio = utterance(&[(5_200, 800), (2_000, 0)], -70.0);
         chunks.observe(&audio[..6_000 * 16]);
-        assert_eq!(chunks.submitted_chunks(), 0);
-        chunks.observe(&audio);
+        assert_eq!(chunks.submitted_chunks(), 1);
         let Command::PreEncodeChunk(chunk) = rx.try_recv().unwrap() else {
             panic!()
         };
         let cut = chunk.samples.len();
-        assert_eq!(chunk.following, audio[cut..cut + pause_periods::LOOKAHEAD]);
         let mut cache = None;
-        let mut passes = 0;
-        handle_chunk(&mut cache, chunk, |_, samples, _| {
-            passes += 1;
-            if passes == 1 {
-                Ok("We need another.".into())
-            } else {
-                assert!(samples.len() > cut);
-                Ok("We need another sample of text.".into())
-            }
+        handle_chunk(&mut cache, chunk, |_, _, _| Ok("We need another.".into()));
+        chunks.observe(&audio);
+        let Command::PreEncodeChunk(check) = rx.try_recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!(check.samples, audio[..cut + pause_periods::LOOKAHEAD]);
+        assert_eq!(chunks.submitted_chunks(), 1);
+        handle_chunk(&mut cache, check, |_, _, _| {
+            Ok("We need another sample of text.".into())
         });
         let finish = chunks.into_finish().unwrap();
         assert_eq!(finish.sealed_end, cut);
         let mut prefix = take_usable(&mut cache, &finish, audio.len()).unwrap();
-        assert_eq!(passes, 2);
+        assert_eq!(prefix.periods.len(), 1);
         let tail = "Sample today.";
         for period in prefix.periods {
             period.apply(&mut prefix.texts, tail);
@@ -1025,14 +1051,14 @@ mod tests {
             while let Ok(Command::PreEncodeChunk(chunk)) = rx.try_recv() {
                 let label = format!("Chunk {chunk_index}.");
                 chunk_index += 1;
-                handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.clone().into()));
+                handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.into()));
             }
         }
         chunks.observe(&audio);
         while let Ok(Command::PreEncodeChunk(chunk)) = rx.try_recv() {
             let label = format!("Chunk {chunk_index}.");
             chunk_index += 1;
-            handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.clone().into()));
+            handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.into()));
         }
 
         assert_eq!(chunks.submitted_chunks(), 2);
@@ -1167,7 +1193,7 @@ mod tests {
             cancel: CancelToken::new(),
             in_flight: Arc::new(AtomicUsize::new(0)),
             samples: audio,
-            following: Vec::new(),
+            check: None,
             screen_terms: Vec::new(),
         }
     }
