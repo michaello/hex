@@ -492,6 +492,22 @@ fn liquid_glass_hud_lab_switch_is_off_by_default_and_flips_through_accessibility
 
 #[cfg(target_os = "macos")]
 #[test]
+fn hud_cancel_lab_switch_is_off_by_default_and_flips_through_accessibility() {
+    let mut rt = runtime("mac-labs");
+    assert!(!rt.state.settings.labs.hud_cancel);
+    let row = node(&rt, "lab-hud-cancel");
+    assert_eq!(row["role"], "switch");
+    assert_eq!(name(&row), "Cancel dictation");
+    assert!(!states(&row).contains(&"checked"));
+
+    assert!(rt.accessibility_action("lab-hud-cancel", Action::Click, None));
+    settle(&mut rt);
+    assert!(rt.state.settings.labs.hud_cancel);
+    assert!(states(&node(&rt, "lab-hud-cancel")).contains(&"checked"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn voice_remote_lab_switch_is_off_by_default_and_flips_through_accessibility() {
     let mut rt = runtime("mac-labs");
     assert!(!rt.state.settings.labs.voice_remote);

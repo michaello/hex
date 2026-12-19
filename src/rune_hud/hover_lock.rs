@@ -1,8 +1,6 @@
-//! Hover Lock -> Submit controls for the dictation HUD overlay (Labs › Liquid
-//! Glass HUD, macOS). Runs strictly while recording on a non-island pill when
-//! the lab is enabled: Lock while holding a hold-to-talk shortcut, Submit once
-//! hands-free (never while transcribing or hidden), using `OverlayInput::Regions`
-//! so hover and clicks never steal app focus or block clicks anywhere else.
+//! Hover controls on the macOS dictation waveform. Cancel can be enabled
+//! independently of Liquid Glass's Lock and Submit buttons. Only a recording
+//! pill takes input, without activating Hex or moving the insertion point.
 
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
@@ -16,6 +14,29 @@ use super::{Hud, HudEvent, WINDOW};
 use crate::desktop::i18n::tr;
 use crate::dictation::indicator::DotFrame;
 use crate::rune_hud::hud_placement::Layout;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Controls {
+    pub(super) glass: bool,
+    pub(super) cancel: bool,
+}
+
+impl Controls {
+    pub(super) fn current() -> Self {
+        Self {
+            glass: crate::labs::liquid_glass_hud(),
+            cancel: crate::labs::hud_cancel(),
+        }
+    }
+
+    pub(super) fn enabled(self) -> bool {
+        self.glass || self.cancel
+    }
+}
+
+pub(super) fn enabled() -> bool {
+    Controls::current().enabled()
+}
 
 /// Snappy spring for revealing and hiding the right hover wing.
 const HOVER_SPRING: Spec = Spec::new(0.24, 0.14);
@@ -245,13 +266,14 @@ impl WingGeom {
     pub(super) fn compute(
         frame: &DotFrame,
         layout: Layout,
-        enabled: bool,
+        controls: Controls,
         progress: f32,
         hovered: bool,
     ) -> Self {
         let pose = &frame.pose;
-        let t = if enabled { progress.max(0.0) } else { 0.0 };
-        let right_ext = if enabled { SINGLE_WING * t } else { 0.0 };
+        let wing = SINGLE_WING * (u8::from(controls.glass) + u8::from(controls.cancel)) as f32;
+        let t = progress.max(0.0);
+        let right_ext = wing * t;
 
         let fit = layout.fit.max(0.01);
         let scale = pose.scale.max(0.001) * fit;
@@ -276,7 +298,7 @@ impl WingGeom {
         let btn = BTN_SIZE * scale;
         let inset = BTN_END_INSET * scale;
         let btn_y = pill_cy - btn * 0.5;
-        let action_btn = (enabled && t > 0.02).then(|| {
+        let action_btn = (controls.enabled() && t > 0.02).then(|| {
             let lock_x = pill_x + pill_w - inset - btn;
             [lock_x, btn_y, btn, btn]
         });
@@ -284,7 +306,7 @@ impl WingGeom {
         // Tight 8 pt halo around the pill while unhovered; once hovered, spans
         // the full target right-wing extent so moving toward Lock / Submit
         // mid-animation never drops hover.
-        let target_right_ext = if enabled && hovered { SINGLE_WING } else { 0.0 };
+        let target_right_ext = if hovered { wing } else { 0.0 };
         let extra_right = (target_right_ext - right_ext).max(0.0) * scale;
         let min_x = (pill_x - HOVER_HALO).max(0.0);
         let max_x = (pill_x + pill_w + extra_right + HOVER_HALO).min(WINDOW.0);
@@ -328,10 +350,8 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
 
     let can_hover = hud.can_hover_lock();
     let ui_visible = hud.hover.ui_visible();
-    if !crate::labs::liquid_glass_hud()
-        || crate::labs::classic_indicator()
-        || !(can_hover || ui_visible)
-    {
+    let controls = Controls::current();
+    if !controls.enabled() || crate::labs::classic_indicator() || !(can_hover || ui_visible) {
         hud.hover.clear_view_flags();
         return root;
     }
@@ -349,7 +369,7 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
     let geom = WingGeom::compute(
         frame,
         hud.layout,
-        true,
+        controls,
         hud.hover.progress(),
         hud.hover.hovered,
     );
@@ -364,7 +384,7 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
         hud.hover.last_view_submit.store(submit, Ordering::Release);
 
         let hover_alpha = hud.hover.alpha();
-        let clickable = can_hover && hover_alpha > 0.25;
+        let clickable = can_hover && hud.hover.hovered && hover_alpha > 0.5;
         let reveal = button_reveal(hover_alpha);
         let btn_opacity = pose.opacity * reveal;
         let btn_scale = 0.78 + 0.22 * reveal;
@@ -381,7 +401,7 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
             .size(hw, hh)
             .transition(Transition::none())
             .on_hover_change(|hud: &mut Hud, inside, _| hud.set_hovered(inside));
-        if hud.hover.hovered {
+        if hud.hover.hovered && controls.glass {
             // A native hit region: without one the panel ignores the mouse
             // everywhere and a click on Lock or Submit lands in the app underneath.
             zone = zone.hit();
@@ -390,13 +410,7 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
             (action_btn, geom.action_btn)
         {
             let rect = [bx - hx, by - hy, bw, bh];
-            zone = zone.child(hud_action_button(
-                submit,
-                rect,
-                btn_opacity,
-                btn_scale,
-                clickable,
-            ));
+            zone = controls.buttons(zone, submit, rect, btn_opacity, btn_scale, clickable);
         }
         return root.child(zone);
     }
@@ -405,23 +419,15 @@ pub(super) fn view(hud: &Hud, _cx: &mut Cx<Hud>) -> El {
     if let (Some((submit, btn_opacity, btn_scale, clickable)), Some(rect)) =
         (action_btn, geom.action_btn)
     {
-        return root.child(hud_action_button(
-            submit,
-            rect,
-            btn_opacity,
-            btn_scale,
-            clickable,
-        ));
+        return controls.buttons(root, submit, rect, btn_opacity, btn_scale, clickable);
     }
     root
 }
 
 impl Hud {
-    /// Hover controls show only while Labs › Liquid Glass HUD is on and the
-    /// HUD is recording on a non-island pill: Lock while holding, Submit once
-    /// hands-free (never while transcribing, processing, or hidden).
+    /// Hover controls belong only to the active recording pill.
     pub(super) fn can_hover_lock(&self) -> bool {
-        crate::labs::liquid_glass_hud()
+        enabled()
             && !crate::labs::classic_indicator()
             && self.is_shown()
             && (self.model.is_holding() || self.model.is_hands_free())
@@ -460,6 +466,20 @@ impl Hud {
         }
     }
 
+    fn cancel_active(&mut self) {
+        if !crate::labs::hud_cancel() || !self.can_hover_lock() || !self.hover.hovered {
+            return;
+        }
+        self.hover.disarm(self.this.as_ref());
+        self.animating.store(true, Ordering::Release);
+        if self.model.is_demo() {
+            self.handle(HudEvent::Cancelled);
+        } else {
+            #[cfg(target_os = "macos")]
+            request_capture(crate::control::CaptureAction::Cancel);
+        }
+    }
+
     /// Submit: finishes a hands-free recording and transcribes it, as
     /// `hex dictation stop` does; never cancels. A click right after Lock (a
     /// double click) is ignored. HUD Lab's demo plays processing then done.
@@ -481,17 +501,22 @@ impl Hud {
             self.handle(HudEvent::JobCompleted { job_id: 0 });
         } else {
             #[cfg(target_os = "macos")]
-            if let Some(runtime) = crate::macos_rune::runtime() {
-                let (tx, _rx) = std::sync::mpsc::sync_channel(1);
-                let _ = runtime.recognition(crate::recognition::RecognitionControl::Capture {
-                    action: crate::control::CaptureAction::Stop,
-                    print: None,
-                    raw: false,
-                    microphone: None,
-                    reply: tx,
-                });
-            }
+            request_capture(crate::control::CaptureAction::Stop);
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn request_capture(action: crate::control::CaptureAction) {
+    if let Some(runtime) = crate::macos_rune::runtime() {
+        let (reply, _rx) = std::sync::mpsc::sync_channel(1);
+        let _ = runtime.recognition(crate::recognition::RecognitionControl::Capture {
+            action,
+            print: None,
+            raw: false,
+            microphone: None,
+            reply,
+        });
     }
 }
 
@@ -505,21 +530,63 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
     Color { r, g, b, a }
 }
 
+#[derive(Clone, Copy)]
+enum Action {
+    Lock,
+    Submit,
+    Cancel,
+}
+
+impl Controls {
+    fn buttons(
+        self,
+        mut parent: El,
+        submit: bool,
+        rect: [f32; 4],
+        opacity: f32,
+        scale: f32,
+        clickable: bool,
+    ) -> El {
+        if self.glass {
+            let mut inner = rect;
+            if self.cancel {
+                inner[0] -= SINGLE_WING * rect[2] / BTN_SIZE;
+            }
+            let action = if submit { Action::Submit } else { Action::Lock };
+            parent = parent.child(hud_action_button(action, inner, opacity, scale, clickable));
+        }
+        if self.cancel {
+            parent = parent.child(hud_action_button(
+                Action::Cancel,
+                rect,
+                opacity,
+                scale,
+                clickable,
+            ));
+        }
+        parent
+    }
+}
+
 fn hud_action_button(
-    submit: bool,
+    action: Action,
     rect: [f32; 4],
     opacity: f32,
     scale: f32,
     clickable: bool,
 ) -> El {
-    let (key, glyph, label) = if submit {
-        (
+    let (key, glyph, label) = match action {
+        Action::Submit => (
             "hud-submit-btn",
             &SUBMIT_ICON,
             tr("Finish and transcribe dictation"),
-        )
-    } else {
-        ("hud-lock-btn", &LOCK_ICON, tr("Lock dictation hands-free"))
+        ),
+        Action::Lock => ("hud-lock-btn", &LOCK_ICON, tr("Lock dictation hands-free")),
+        Action::Cancel => (
+            "hud-cancel-btn",
+            &rune_kit::glyphs::CLOSE,
+            tr("Cancel dictation"),
+        ),
     };
     let [x, y, w, h] = rect;
     let mut btn = el()
@@ -546,10 +613,10 @@ fn hud_action_button(
             .cursor(Cursor::Pointer)
             .hover(rgba(1.0, 1.0, 1.0, 0.18))
             .press(rgba(1.0, 1.0, 1.0, 0.28));
-        btn = if submit {
-            btn.on_press(|hud: &mut Hud| hud.submit_active())
-        } else {
-            btn.on_press(|hud: &mut Hud| hud.lock_active())
+        btn = match action {
+            Action::Submit => btn.on_press(|hud: &mut Hud| hud.submit_active()),
+            Action::Lock => btn.on_press(|hud: &mut Hud| hud.lock_active()),
+            Action::Cancel => btn.hit().on_press(|hud: &mut Hud| hud.cancel_active()),
         };
     }
     btn
@@ -589,7 +656,7 @@ mod tests {
     #[test]
     fn disabled_never_widens_or_shows_controls() {
         let frame = sample_frame();
-        let geom = WingGeom::compute(&frame, Layout::default(), false, 1.0, true);
+        let geom = WingGeom::compute(&frame, Layout::default(), Controls::default(), 1.0, true);
         assert_eq!(geom.right_ext, 0.0);
         assert!(geom.action_btn.is_none());
         assert!((geom.pill_rect[2] - 112.0).abs() < 1e-4);
@@ -598,7 +665,16 @@ mod tests {
     #[test]
     fn enabled_widens_right_wing_for_lock_or_submit_button() {
         let frame = sample_frame();
-        let geom = WingGeom::compute(&frame, Layout::default(), true, 1.0, true);
+        let geom = WingGeom::compute(
+            &frame,
+            Layout::default(),
+            Controls {
+                glass: true,
+                cancel: false,
+            },
+            1.0,
+            true,
+        );
         assert_eq!(geom.right_ext, SINGLE_WING);
         let btn = geom.action_btn.expect("action button");
         assert!(btn[0] > WINDOW.0 * 0.5);
@@ -608,7 +684,16 @@ mod tests {
     #[test]
     fn unhovered_hover_sensor_is_pill_plus_8pt_halo() {
         let frame = sample_frame();
-        let geom = WingGeom::compute(&frame, Layout::default(), true, 0.0, false);
+        let geom = WingGeom::compute(
+            &frame,
+            Layout::default(),
+            Controls {
+                glass: true,
+                cancel: false,
+            },
+            0.0,
+            false,
+        );
         assert!((geom.hover_sensor[0] - (geom.pill_rect[0] - HOVER_HALO)).abs() < 1e-4);
         assert!((geom.hover_sensor[1] - (geom.pill_rect[1] - HOVER_HALO)).abs() < 1e-4);
         assert!((geom.hover_sensor[2] - (geom.pill_rect[2] + 2.0 * HOVER_HALO)).abs() < 1e-4);

@@ -306,6 +306,9 @@ impl Feature {
             Self::LiquidGlassHud => {
                 "Give the dictation HUD and Hex's other floating panels (the meeting capsules, Annotate's capsule and session list, the Paste Last picker, the screenshot card, and the voice remote echo) one smoked Liquid Glass shell with a hairline edge. The HUD appears at once when recording starts, and a hover control locks a held dictation hands-free and finishes it once locked; processing stays stock (macOS)"
             }
+            Self::HudCancel => {
+                "Hover over the dictation indicator and click Cancel to discard the recording without pasting or sending text (macOS)"
+            }
             Self::VoiceRemote => {
                 "Run short standalone spoken commands such as \"scroll down\", \"scroll to bottom\", \"go to <session>\", and \"go back\" silently without touching the clipboard or moving the pointer, with a brief HUD echo (macOS, developer builds)"
             }

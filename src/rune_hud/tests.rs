@@ -1363,6 +1363,91 @@ fn liquid_glass_starts_crisp_and_keeps_processing_and_island_stock() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn hud_cancel_click_discards_a_held_or_hands_free_recording() {
+    let _reset = ResetLiquidGlassLab;
+    for glass in [false, true] {
+        for holding in [false, true] {
+            crate::labs::apply(&crate::app_settings::LabsSettings {
+                hud_cancel: true,
+                liquid_glass_hud: glass,
+                ..Default::default()
+            });
+            let start = Instant::now();
+            let mut hud = hud(true);
+            hud.model = IndicatorModel::new(Tuning::default(), start);
+            for event in [
+                HudEvent::Started,
+                HudEvent::DemoVoice,
+                HudEvent::Holding(holding),
+            ] {
+                hud.model.handle(event, start, false);
+            }
+            for n in 1..=24 {
+                hud.drawn = Some(hud.model.step_with_start(
+                    start + Duration::from_millis(n * 16),
+                    0.016,
+                    false,
+                    glass,
+                ));
+            }
+            assert!(hud.can_hover_lock());
+            hud.hover.step_spring(true, 0.016, false, None);
+            let mut rt =
+                rune::Runtime::new(hud, hover_lock::view, WINDOW, rune::Env::new(true, 1.0));
+            rt.frame(0.0);
+            assert!(rt.hit_regions().is_empty());
+            rt.pointer_move(WINDOW.0 * 0.5, WINDOW.1 * 0.5);
+            rt.frame(0.016);
+            assert!(rt.state.hover.hovered);
+            for _ in 0..90 {
+                rt.state.hover.step_spring(true, 1.0 / 120.0, false, None);
+            }
+            rt.invalidate();
+            rt.frame(0.016);
+            let has = |key: &str| {
+                rt.elements()
+                    .iter()
+                    .any(|el| el.key.as_deref() == Some(key))
+            };
+            assert!(has("hud-cancel-btn"));
+            assert_eq!(has("hud-submit-btn"), glass && !holding);
+            assert_eq!(has("hud-lock-btn"), glass && holding);
+            assert!(!rt.hit_regions().is_empty());
+            let frame = rt.state.drawn.as_ref().unwrap();
+            let geom = hover_lock::WingGeom::compute(
+                frame,
+                rt.state.layout,
+                hover_lock::Controls::current(),
+                1.0,
+                true,
+            );
+            let uniforms = DotUniforms::new_with_hud(
+                frame,
+                rt.state.layout,
+                Target::whole((640, 256), 2.0),
+                glass,
+                geom.right_ext,
+            );
+            assert_eq!(uniforms.width, frame.pose.width + geom.right_ext);
+            assert_eq!(uniforms.wing[0], -geom.right_ext * 0.5);
+            let [x, y, w, h] = geom.action_btn.unwrap();
+            let (x, y) = (x + w * 0.5, y + h * 0.5);
+            rt.pointer_move(x, y);
+            rt.frame(0.016);
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(0.016);
+            assert!(!rt.state.model.recording());
+            assert!(!rt.state.can_hover_lock());
+            assert!(!pointer_over_hud());
+            assert_eq!(rt.state.hover.input_mode, rune::OverlayInput::None);
+            assert!(rt.hit_regions().is_empty());
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn macos_hover_lock_transitions_to_submit_and_guards_double_click() {
     let _reset = ResetLiquidGlassLab;
     crate::labs::apply(&crate::app_settings::LabsSettings {
@@ -1392,7 +1477,7 @@ fn macos_hover_lock_transitions_to_submit_and_guards_double_click() {
     let geom = hover_lock::WingGeom::compute(
         hud.drawn.as_ref().unwrap(),
         hud.layout,
-        true,
+        hover_lock::Controls::current(),
         hud.hover.progress(),
         hud.hover.hovered,
     );
@@ -1471,7 +1556,7 @@ fn macos_overlay_hover_lifecycle_rearms_across_leave_and_rapid_restart_during_re
     let geom = hover_lock::WingGeom::compute(
         hud.drawn.as_ref().unwrap(),
         hud.layout,
-        true,
+        hover_lock::Controls::current(),
         hud.hover.progress(),
         hud.hover.hovered,
     );

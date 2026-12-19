@@ -19,6 +19,11 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
         "Show the dictation indicator next to your mouse pointer instead of at the top or bottom of the screen",
         "Affichez l'indicateur de dictée à côté du pointeur de la souris au lieu du haut ou du bas de l'écran",
     ),
+    ("Cancel dictation", "Annuler la dictée"),
+    (
+        "Show a Cancel button when you hover over the dictation indicator",
+        "Afficher le bouton Annuler au survol de l’indicateur de dictée",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -49,6 +54,11 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
         "Show the dictation indicator next to your mouse pointer instead of at the top or bottom of the screen",
         "Mostre o indicador de ditado ao lado do ponteiro do mouse em vez de no topo ou na parte de baixo da tela",
     ),
+    ("Cancel dictation", "Cancelar ditado"),
+    (
+        "Show a Cancel button when you hover over the dictation indicator",
+        "Mostrar o botão Cancelar ao passar o ponteiro sobre o indicador de ditado",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -75,6 +85,11 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     (
         "Show the dictation indicator next to your mouse pointer instead of at the top or bottom of the screen",
         "Показывать индикатор диктовки рядом с указателем мыши, а не вверху или внизу экрана",
+    ),
+    ("Cancel dictation", "Отменить диктовку"),
+    (
+        "Show a Cancel button when you hover over the dictation indicator",
+        "Показывать кнопку «Отменить» при наведении указателя на индикатор диктовки",
     ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
@@ -107,6 +122,11 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
         "Show the dictation indicator next to your mouse pointer instead of at the top or bottom of the screen",
         "A diktálás jelzője az egérmutató mellett jelenjen meg a képernyő teteje vagy alja helyett",
     ),
+    ("Cancel dictation", "Diktálás megszakítása"),
+    (
+        "Show a Cancel button when you hover over the dictation indicator",
+        "A Mégse gomb megjelenítése, amikor a mutató a diktálásjelző fölé kerül",
+    ),
     ("Liquid Glass HUD", "Liquid Glass kijelző"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -133,6 +153,11 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     (
         "Show the dictation indicator next to your mouse pointer instead of at the top or bottom of the screen",
         "Dikte göstergesini ekranın üstü veya altı yerine fare işaretçinizin yanında gösterin",
+    ),
+    ("Cancel dictation", "Dikteyi iptal et"),
+    (
+        "Show a Cancel button when you hover over the dictation indicator",
+        "İşaretçiyi dikte göstergesinin üzerine getirdiğinizde İptal düğmesini göster",
     ),
     ("Liquid Glass HUD", "Liquid Glass gösterge"),
     (

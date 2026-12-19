@@ -811,6 +811,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // macOS's HUD and floating surfaces draw the glass shell, and
             // the HUD reveals Lock -> Submit on hover while recording.
             rows.push(row(Feature::LiquidGlassHud, Some(&SPARKLES)));
+            rows.push(row(Feature::HudCancel, Some(&WAVE)));
             // macOS's AppKit URL opener and CoreGraphics pixel scroll wheel
             // drive silent navigation with a companion HUD echo.
             rows.push(row(Feature::VoiceRemote, Some(&WAVE)));

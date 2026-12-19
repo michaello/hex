@@ -109,6 +109,7 @@ impl Feature {
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
             Self::DictationMenu => "Dictate from menu bar",
             Self::LiquidGlassHud => "Liquid Glass HUD",
+            Self::HudCancel => "Cancel dictation",
             Self::VoiceRemote => "Voice remote",
             Self::MeetingRadar => "Meeting radar",
             Self::MeetingShortcut => "Meeting shortcut",
@@ -439,6 +440,7 @@ impl Feature {
             Self::LiquidGlassHud => {
                 "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation"
             }
+            Self::HudCancel => "Show a Cancel button when you hover over the dictation indicator",
             Self::VoiceRemote => {
                 "Scroll windows and switch OpenCode sessions silently by voice, with a brief HUD echo and no spoken reply"
             }

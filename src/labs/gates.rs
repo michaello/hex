@@ -493,6 +493,12 @@ pub fn liquid_glass_hud() -> bool {
     feature_on(Feature::LiquidGlassHud)
 }
 
+/// Show the Cancel button on the dictation indicator during recording.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn hud_cancel() -> bool {
+    feature_on(Feature::HudCancel)
+}
+
 /// Labs › Classic indicator: the dictation HUD draws Hex's classic slim red
 /// recording bar and processing orb instead of Dot scope (every OS; read at
 /// HUD placement, hover-lock gating, event handling, and frame rendering).

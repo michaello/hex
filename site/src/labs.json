@@ -1047,6 +1047,17 @@
       "title": "Liquid Glass HUD"
     },
     {
+      "added": "2026-12-19",
+      "group": "dictation",
+      "groupTitle": "Dictation",
+      "id": "hud-cancel",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Show a Cancel button when you hover over the dictation indicator",
+      "title": "Cancel dictation"
+    },
+    {
       "added": "2026-12-02",
       "group": "meetings",
       "groupTitle": "Meetings",

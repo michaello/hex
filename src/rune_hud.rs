@@ -2,7 +2,7 @@
 //! compositor steps `dictation_indicator`'s model on Rune's frame clock (the
 //! display's refresh on macOS) and draws Dot scope on the GPU with
 //! `rune_hud.wgsl`. The overlay never takes
-//! focus or a click: a nonactivating panel on macOS, a layer-shell surface on
+//! focus and passes clicks through outside its optional recording controls: a nonactivating panel on macOS, a layer-shell surface on
 //! Wayland, an override-redirect window on X11, and a topmost tool window
 //! that never activates on Windows.
 //!
@@ -161,11 +161,11 @@ impl HudSender {
                 .update_if(move |hud, _| windows_pacing::meter_update(hud, event));
             return;
         }
-        // With Labs › Liquid Glass HUD on (macOS), 100 Hz audio meters and
+        // With recording controls enabled (macOS), 100 Hz audio meters and
         // hold-state flips drive the 120 Hz Metal compositor directly without
         // dirtying `view()`. With the lab off, run the exact stock path.
         #[cfg(target_os = "macos")]
-        if crate::labs::liquid_glass_hud() {
+        if hover_lock::enabled() {
             if matches!(&event, HudEvent::Meter { .. }) {
                 self.overlay.update_if(move |hud, _| {
                     let was_animating = hud.animating.load(Ordering::Acquire);
@@ -545,7 +545,7 @@ impl Hud {
         } else {
             self.model.active()
         };
-        if (!crate::labs::liquid_glass_hud() && !classic_on) || active || self.hover.animating() {
+        if (!hover_lock::enabled() && !classic_on) || active || self.hover.animating() {
             self.animating.store(true, Ordering::Release);
         }
         // A recording's own events are meters (the listener sends `Started`
@@ -996,7 +996,7 @@ impl DotUniforms {
             let [r, g, b] = crate::rune_ui::glass::GLASS.tint;
             colors.plate = [r, g, b, tuning.glass_tint.clamp(0.0, 1.0)];
         }
-        let widened = glass_hud && right_ext > 1e-3;
+        let widened = right_ext > 1e-3;
         let pill_dx = if widened { right_ext * 0.5 } else { 0.0 };
         let scale = pose.scale.max(0.001) * layout.fit.max(0.01);
         let mut center = layout.center;
@@ -1301,14 +1301,15 @@ impl Compositor<Hud> for HudCompositor {
 
         #[cfg(target_os = "macos")]
         {
-            let glass_hud = crate::labs::liquid_glass_hud();
-            if !glass_hud
+            let controls = hover_lock::Controls::current();
+            let glass_hud = controls.glass;
+            if !controls.enabled()
                 && !f.rt.state.hover.ui_visible()
                 && !f.rt.state.hover.ui_built()
                 && !f.rt.state.hover.zone_mounted()
                 && f.rt.state.hover.input_mode == rune::OverlayInput::None
             {
-                // Exact stock macOS path while Labs › Liquid Glass HUD is off.
+                // Skip the UI pass when no recording controls are enabled.
                 let hud = &mut f.rt.state;
                 hud.reduce = reduce;
                 let now = Instant::now();
@@ -1373,8 +1374,8 @@ impl Compositor<Hud> for HudCompositor {
             };
             let submit_stale = hud.hover.view_submit_stale(hud.model.is_hands_free());
             let geom =
-                hover_lock::WingGeom::compute(&drawn, layout, glass_hud, hover_progress, hovered);
-            let want_zone = glass_hud && can_hover && drawn.pose.opacity > 0.005;
+                hover_lock::WingGeom::compute(&drawn, layout, controls, hover_progress, hovered);
+            let want_zone = can_hover && drawn.pose.opacity > 0.005;
             let sensor_moved =
                 want_zone && zone_mounted && hud.hover.sensor_moved(geom.hover_sensor);
             let uniforms = {
@@ -1389,7 +1390,7 @@ impl Compositor<Hud> for HudCompositor {
                 )
             };
             // Draw the pill (dots and the Liquid Glass capsule, widened for
-            // hover) directly into the drawable, then composite Lock / Submit
+            // hover) directly into the drawable, then composite the buttons
             // over it when present.
             if let Some((_, p)) = &self.gpu {
                 p.draw(f.encoder, f.target, &uniforms);
@@ -1420,7 +1421,7 @@ impl Compositor<Hud> for HudCompositor {
                 || zone_mounted != want_zone
                 || sensor_moved
                 || submit_stale
-                || (!glass_hud && ui_built);
+                || (!controls.enabled() && ui_built);
             f.rt.state.drawn = Some(drawn);
             if view_dirty {
                 f.rt.invalidate();
