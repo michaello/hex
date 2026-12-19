@@ -14,6 +14,7 @@ mod model_lease;
 mod ocr;
 pub(crate) mod pause_casing;
 mod pause_chunks;
+mod pause_periods;
 mod pause_seams;
 mod slot;
 mod streaming;

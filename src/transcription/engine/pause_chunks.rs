@@ -26,6 +26,7 @@ use transcribe_cpp::CancelToken;
 use crate::transcription::models::TranscriptionSelection;
 use crate::transcription::pause_segmenter::{FRAME_SAMPLES, PauseSegmenter, SpeechFrames};
 
+use super::pause_periods::{self, Period};
 use super::{Command, HeldModel, Job, Offline, Source, Transcribed, Worker, held};
 use crate::transcription::Heard;
 
@@ -95,16 +96,24 @@ impl PauseChunks {
     /// Scans newly available 16 kHz audio in final-clip coordinates and
     /// enqueues any newly sealed pause-separated chunk to the engine.
     pub(crate) fn observe(&mut self, recorded: &[f32]) {
-        if recorded.len() <= self.scanned {
+        // Let the worker check a period with following speech during capture.
+        // Never wait on release: unscanned audio remains in the ordinary tail.
+        let lookahead = if pause_periods::enabled(&self.selection) {
+            pause_periods::LOOKAHEAD
+        } else {
+            0
+        };
+        let end = recorded.len().saturating_sub(lookahead);
+        if end <= self.scanned {
             return;
         }
-        let fresh = &recorded[self.scanned..];
-        self.scanned = recorded.len();
+        let fresh = &recorded[self.scanned..end];
+        self.scanned = end;
         for block in fresh.chunks(FRAME_SAMPLES) {
             let Some(cut) = self.segmenter.push(block) else {
                 continue;
             };
-            if cut <= self.sealed_end || cut > recorded.len() {
+            if cut <= self.sealed_end || cut > end {
                 continue;
             }
             if self.in_flight.load(Ordering::Acquire) >= MAX_IN_FLIGHT_CHUNKS {
@@ -121,6 +130,7 @@ impl PauseChunks {
                 cancel: self.cancel.clone(),
                 in_flight: self.in_flight.clone(),
                 samples,
+                following: recorded[cut..cut + lookahead].to_vec(),
                 screen_terms: screen_terms.clone(),
             });
             if self.commands.send(command).is_ok() {
@@ -222,6 +232,7 @@ pub(crate) struct PreEncodeChunk {
     pub(super) cancel: CancelToken,
     pub(super) in_flight: Arc<AtomicUsize>,
     pub(super) samples: Vec<f32>,
+    following: Vec<f32>,
     /// Labs › Words on screen's terms for this capture when it sealed.
     pub(super) screen_terms: Vec<String>,
 }
@@ -243,6 +254,7 @@ pub(super) struct ChunkCache {
     session: u64,
     covered_samples: usize,
     texts: Vec<String>,
+    periods: Vec<Period>,
     /// The language the model reported for each of `texts`, if any.
     languages: Vec<Option<String>>,
     /// Where each of `texts` lies in the capture's clip, so a seam can be
@@ -255,6 +267,7 @@ pub(super) struct ChunkCache {
 
 /// The cached transcripts that cover a finish's sealed prefix.
 pub(super) struct Prefix {
+    periods: Vec<Period>,
     pub(super) texts: Vec<String>,
     pub(super) languages: Vec<Option<String>>,
     pub(super) spans: Vec<Range<usize>>,
@@ -281,7 +294,7 @@ impl Drop for InFlightGuard {
 pub(super) fn handle_chunk(
     cache: &mut Option<ChunkCache>,
     chunk: PreEncodeChunk,
-    run_chunk: impl FnOnce(&TranscriptionSelection, Vec<f32>, &CancelToken) -> Result<Heard, String>,
+    mut run_chunk: impl FnMut(&TranscriptionSelection, Vec<f32>, &CancelToken) -> Result<Heard, String>,
 ) {
     let _guard = InFlightGuard(chunk.in_flight);
     if chunk.cancel.is_cancelled() {
@@ -296,6 +309,7 @@ pub(super) fn handle_chunk(
             languages: Vec::new(),
             spans: Vec::new(),
             selection: Some(chunk.selection.clone()),
+            periods: Vec::new(),
             failed: false,
         }),
     };
@@ -311,6 +325,9 @@ pub(super) fn handle_chunk(
         entry.covered_samples += chunk_len;
         return;
     }
+    // Bound the optional second pass to Cohere's 35 second input limit.
+    let context = (!chunk.following.is_empty() && chunk_len + chunk.following.len() <= 35 * 16_000)
+        .then(|| [chunk.samples.as_slice(), &chunk.following].concat());
     let samples = trim_leading_silence(trim_trailing_silence(chunk.samples));
     let started = Instant::now();
     match run_chunk(&chunk.selection, samples, &chunk.cancel) {
@@ -318,6 +335,14 @@ pub(super) fn handle_chunk(
             let text = drop_silence_phrase(unheard, heard.text);
             let trimmed = text.trim();
             if !trimmed.is_empty() {
+                if let Some(period) = Period::check(entry.texts.len(), trimmed, || {
+                    let audio = trim_leading_silence(context?);
+                    run_chunk(&chunk.selection, audio, &chunk.cancel)
+                        .ok()
+                        .map(|heard| heard.text)
+                }) {
+                    entry.periods.push(period);
+                }
                 entry.texts.push(trimmed.to_string());
                 entry.languages.push(heard.language);
                 let start = entry.covered_samples;
@@ -380,6 +405,7 @@ pub(super) fn take_usable(
     }
     Ok(Prefix {
         texts: entry.texts,
+        periods: entry.periods,
         languages: entry.languages,
         spans: entry.spans,
         selection: entry.selection,
@@ -564,7 +590,7 @@ impl Worker {
         // "Monday"); the saved list and the capture's screen terms both apply.
         let mut terms = finish.screen_terms.clone();
         terms.extend(crate::dictation::vocabulary::terms());
-        let prefix = match take_usable(&mut self.chunk_cache, &finish, clip.len()) {
+        let mut prefix = match take_usable(&mut self.chunk_cache, &finish, clip.len()) {
             Ok(texts) => texts,
             Err(reason) => {
                 tracing::info!(
@@ -576,6 +602,7 @@ impl Worker {
                 return;
             }
         };
+        let periods = std::mem::take(&mut prefix.periods);
         let chunks = prefix.texts.len();
         // Each cached piece's own report; a seam decoded again hears the
         // same audio, so it adds nothing to them.
@@ -589,7 +616,7 @@ impl Worker {
         let tail_skipped = sealed_tail.is_empty()
             || !worth_decoding(detector_heard_nothing(sealed_tail), sealed_tail);
         let windows = super::pause_seams::seam_windows(&prefix.texts, !tail_skipped);
-        let (prefix, tail_start) = if windows.is_empty() {
+        let (mut prefix, tail_start) = if windows.is_empty() {
             (prefix.texts, finish.sealed_end)
         } else {
             // Counts only: the transcript is never logged.
@@ -622,6 +649,9 @@ impl Worker {
         let tail_ms = tail.len() / 16;
         let unheard = !tail.is_empty() && detector_heard_nothing(&tail);
         if tail_skipped {
+            for period in periods {
+                period.apply(&mut prefix, "");
+            }
             let text = join_transcripts(prefix, "", &terms);
             let finish_ms = started.elapsed().as_millis() as u64;
             tracing::info!(
@@ -659,6 +689,9 @@ impl Worker {
             // A tail that came out empty heard nothing to report on.
             let language =
                 language((!tail_text.trim().is_empty()).then_some(tail.language.as_deref()));
+            for period in periods {
+                period.apply(&mut prefix, &tail_text);
+            }
             let text = join_transcripts(prefix, &tail_text, &terms);
             let finish_ms = started.elapsed().as_millis() as u64;
             tracing::info!(
@@ -880,6 +913,46 @@ mod tests {
     }
 
     #[test]
+    fn cohere_lookahead_checks_punctuation_without_consuming_tail_words() {
+        let (tx, rx) = mpsc::channel();
+        let mut model = selection();
+        model.model = TranscriptionModelId::CohereTranscribe2;
+        let mut chunks = PauseChunks::new(2, model, Arc::new(AtomicU64::new(0)), tx);
+        let audio = utterance(&[(5_200, 800), (2_000, 0)], -70.0);
+        chunks.observe(&audio[..6_000 * 16]);
+        assert_eq!(chunks.submitted_chunks(), 0);
+        chunks.observe(&audio);
+        let Command::PreEncodeChunk(chunk) = rx.try_recv().unwrap() else {
+            panic!()
+        };
+        let cut = chunk.samples.len();
+        assert_eq!(chunk.following, audio[cut..cut + pause_periods::LOOKAHEAD]);
+        let mut cache = None;
+        let mut passes = 0;
+        handle_chunk(&mut cache, chunk, |_, samples, _| {
+            passes += 1;
+            if passes == 1 {
+                Ok("We need another.".into())
+            } else {
+                assert!(samples.len() > cut);
+                Ok("We need another sample of text.".into())
+            }
+        });
+        let finish = chunks.into_finish().unwrap();
+        assert_eq!(finish.sealed_end, cut);
+        let mut prefix = take_usable(&mut cache, &finish, audio.len()).unwrap();
+        assert_eq!(passes, 2);
+        let tail = "Sample today.";
+        for period in prefix.periods {
+            period.apply(&mut prefix.texts, tail);
+        }
+        assert_eq!(
+            join_transcripts(prefix.texts, tail, &[]),
+            "We need another sample today."
+        );
+    }
+
+    #[test]
     fn medium_dictation_seals_and_pre_encodes_first_chunk_during_hold() {
         let (tx, rx) = mpsc::channel();
         let requests = Arc::new(AtomicU64::new(0));
@@ -952,14 +1025,14 @@ mod tests {
             while let Ok(Command::PreEncodeChunk(chunk)) = rx.try_recv() {
                 let label = format!("Chunk {chunk_index}.");
                 chunk_index += 1;
-                handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.into()));
+                handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.clone().into()));
             }
         }
         chunks.observe(&audio);
         while let Ok(Command::PreEncodeChunk(chunk)) = rx.try_recv() {
             let label = format!("Chunk {chunk_index}.");
             chunk_index += 1;
-            handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.into()));
+            handle_chunk(&mut cache, chunk, |_, _, _| Ok(label.clone().into()));
         }
 
         assert_eq!(chunks.submitted_chunks(), 2);
@@ -1071,6 +1144,7 @@ mod tests {
             languages: vec![None],
             spans: vec![0..1],
             selection: None,
+            periods: Vec::new(),
             failed: false,
         });
         assert!(take_usable(&mut cache, &finish, finish.sealed_end - 1).is_err());
@@ -1093,6 +1167,7 @@ mod tests {
             cancel: CancelToken::new(),
             in_flight: Arc::new(AtomicUsize::new(0)),
             samples: audio,
+            following: Vec::new(),
             screen_terms: Vec::new(),
         }
     }
@@ -1326,6 +1401,7 @@ mod tests {
             languages: vec![None],
             spans: vec![0..1],
             selection: None,
+            periods: Vec::new(),
             failed: false,
         });
         assert_eq!(
