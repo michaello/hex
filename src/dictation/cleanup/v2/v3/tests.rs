@@ -99,6 +99,43 @@ fn surviving_pairs_strip_only_the_deletion_seam_and_keep_code() {
     );
 }
 #[test]
+fn deleted_hesitations_release_only_unfinished_phrase_commas() {
+    let mut c = config();
+    c.punct_pair.bias[0] = 20.;
+    for (raw, expected) in [
+        (
+            "A set of, uh, revised, uh, plans.",
+            "A set of revised plans.",
+        ),
+        ("Check our, um, schedule.", "Check our schedule."),
+        ("It is becoming, uh, easier.", "It is becoming easier."),
+        ("Hello, uh, Sam.", "Hello, Sam."),
+        ("Apples, uh, pears, uh, plums.", "Apples, pears, plums."),
+        (
+            "A mix of, uh, nuts, uh, oats and fruit.",
+            "A mix of nuts, oats and fruit.",
+        ),
+        (
+            "A set of, for example, plans.",
+            "A set of, for example, plans.",
+        ),
+        ("Check our, uh. Next.", "Check our, uh. Next."),
+    ] {
+        let atoms = Atoms::new(raw);
+        let mut logits = keep(atoms.items.len());
+        for (atom, row) in atoms.items.iter().zip(&mut logits) {
+            if matches!(atom.core, "uh," | "um,") {
+                row.action[0] = 0.;
+                row.action[3] = 20.;
+            }
+        }
+        let (actual, _, _) =
+            decode(&atoms, &logits, &c, Asr::Qwen3, &ProtectedTerms::default()).unwrap();
+        assert_eq!(actual, expected, "{raw}");
+    }
+}
+
+#[test]
 fn a_protected_atom_restores_the_entire_structural_span() {
     let atoms = Atoms::new("I useState now");
     let mut logits = keep(3);

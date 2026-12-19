@@ -75,6 +75,29 @@ fn starts_uppercase_letter(word: &str) -> bool {
         .is_some_and(char::is_uppercase)
 }
 
+/// A hesitation can leave its opening comma attached to an unfinished
+/// phrase. Require a deleted vocal filler with its own closing comma so
+/// ordinary list punctuation and boundaries between clauses survive.
+fn hesitation_gap(atoms: &Atoms<'_>, actions: &[Action], left: usize, right: usize) -> bool {
+    right == left + 2
+        && actions[left + 1] == Action::DeleteFiller
+        && atoms.items[left].core.ends_with(',')
+        && atoms.items[left..right]
+            .iter()
+            .all(|a| a.trailing_sep.chars().all(char::is_whitespace))
+        && matches!(
+            atoms.items[left + 1].core,
+            "uh," | "um," | "uhh," | "umm," | "erm,"
+        )
+}
+
+fn unfinished_phrase(word: &str) -> bool {
+    matches!(
+        itn::norm(word).as_str(),
+        "a" | "an" | "the" | "my" | "your" | "our" | "their" | "its" | "of" | "becoming"
+    )
+}
+
 fn dangling_nonseam_terminal(
     left_raw: &str,
     at_sentence_start: bool,
@@ -279,6 +302,21 @@ pub(super) fn render(
                 },
             )
         };
+        if !locked
+            && matches!(punct, 0 | 2)
+            && next.is_some()
+            && hesitation_gap(atoms, actions, i, right)
+            && (unfinished_phrase(atom.core)
+                // A participle can be interrupted on both sides. Limit the
+                // second repair to avoid swallowing commas in a list.
+                || (atom.core.ends_with("ed,") || atom.core.ends_with("ing,"))
+                    && prev_survivor_end.is_some_and(|prev| {
+                        hesitation_gap(atoms, actions, prev, start)
+                            && unfinished_phrase(atoms.items[prev].core)
+                    }))
+        {
+            punct = 1;
+        }
         if !seam
             && !raw_punct
             && matches!(punct, 3 | 4)
