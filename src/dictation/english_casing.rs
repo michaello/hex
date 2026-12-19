@@ -693,7 +693,7 @@ fn join_false_break(spans: &[TokenSpan], words: &[String], idx: usize) -> Option
     (clause_words >= 2).then(|| (stem.to_owned(), lower))
 }
 
-fn ends_prose_sentence(prev: &str, at_line_start: bool) -> bool {
+pub(crate) fn ends_prose_sentence(prev: &str, at_line_start: bool) -> bool {
     let stem = prev.trim_end_matches(CLOSERS_AFTER_TERMINAL);
     if stem.ends_with('?') || stem.ends_with('!') {
         return !stem.contains("://");

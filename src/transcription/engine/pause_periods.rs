@@ -26,10 +26,13 @@ fn word(token: &str) -> &str {
 }
 
 fn ending(text: &str) -> Option<[&str; 2]> {
-    let mut words = text.strip_suffix('.')?.split_whitespace().rev();
-    let last = words.next()?;
+    let mut words = text.split_whitespace().rev();
+    let token = words.next()?;
+    let last = token.strip_suffix('.')?;
     // Skip initials, abbreviations with internal dots, numbers and ellipses.
-    if last.len() < 2 || !last.bytes().all(|b| b.is_ascii_alphabetic()) {
+    if !last.bytes().all(|b| b.is_ascii_alphabetic())
+        || !crate::dictation::english_casing::ends_prose_sentence(token, false)
+    {
         return None;
     }
     Some([word(words.next()?), last])
@@ -137,6 +140,8 @@ mod tests {
             "All done?",
             "Wait...",
             "In the U.S.",
+            "Ask Mr.",
+            "Books etc.",
             "Chapter 3.",
             "Go.",
             "no stop",
