@@ -94,6 +94,8 @@ const fn dev(name: &'static str, kind: Kind, about: &'static str) -> Key {
 }
 
 const UNIT: Kind = Kind::Number { min: 0.0, max: 1.0 };
+const LIVE_TEXT_NO_FADE: &str =
+    "Labs: show live words immediately at full brightness while dictating (macOS)";
 const HUD_CANCEL: &str = "Labs: show a Cancel button on the dictation indicator to discard a recording without pasting or sending text (macOS)";
 const HUD_START_CUE: &str = "Labs: enlarge the dictation waveform and pulse it blue for half a second when recording starts (macOS)";
 const MODEL_CHANGE: &str = "change the transcription model with `hex model use`";
@@ -484,6 +486,7 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Bool,
         "Labs: live words with a shorter lookahead, so they appear sooner at a little more GPU work",
     ),
+    key("labs.live_text_no_fade", Kind::Bool, LIVE_TEXT_NO_FADE),
     key(
         "labs.compositor_shortcuts",
         Kind::Bool,

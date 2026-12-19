@@ -15,6 +15,12 @@ pub fn faster_live_text() -> bool {
     feature_on(Feature::FasterLiveText)
 }
 
+/// Show live words at full brightness without fading them in.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn live_text_no_fade() -> bool {
+    feature_on(Feature::LiveTextNoFade)
+}
+
 /// Live typing: provisional words in the focused text field as an
 /// input-method preedit on Wayland, and the final text typed there instead of
 /// pasted (Linux; read as each hotkey capture starts).

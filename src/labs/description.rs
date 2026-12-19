@@ -17,6 +17,9 @@ impl Feature {
             Self::FasterLiveText => {
                 "Show live words sooner, and paste the text from the same shorter lookahead, at a little more GPU work"
             }
+            Self::LiveTextNoFade => {
+                "With Live text on, show each word immediately at full brightness while dictating, even before the model settles it (macOS)"
+            }
             Self::CompositorShortcuts => {
                 "On Wayland, shortcuts bind through the compositor's xx-hotkey-v1 protocol where it offers it (Hyprland 0.57 and newer), else the shortcuts portal"
             }

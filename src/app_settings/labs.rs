@@ -137,6 +137,7 @@ pub struct LabsSettings {
     /// Live text with a shorter lookahead, so its words appear sooner at a
     /// little more GPU work (Parakeet buffered streaming).
     pub faster_live_text: bool,
+    pub live_text_no_fade: bool,
     /// Provisional words in the focused text field as a Wayland input-method
     /// preedit, with the final text committed there (Linux Wayland).
     pub live_typing: bool,
@@ -732,6 +733,7 @@ impl Default for LabsSettings {
         Self {
             live_text: false,
             faster_live_text: false,
+            live_text_no_fade: false,
             live_typing: false,
             compositor_shortcuts: false,
             cursor_context: false,

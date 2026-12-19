@@ -656,6 +656,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
         ..live_text
     });
     rows.push(row(Feature::FasterLiveText, None));
+    if cfg!(target_os = "macos") {
+        rows.push(row(Feature::LiveTextNoFade, None));
+    }
     rows.push(row(Feature::StopPhrase, None));
     if caps.os == super::platform::Os::Linux && ui.platform.wayland {
         let live_typing = row(Feature::LiveTyping, Some(&KEYBOARD));

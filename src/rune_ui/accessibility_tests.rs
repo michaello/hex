@@ -524,6 +524,22 @@ fn hud_start_cue_lab_switch_is_off_by_default_and_flips_through_accessibility() 
 
 #[cfg(target_os = "macos")]
 #[test]
+fn live_text_no_fade_lab_switch_is_off_by_default_and_flips_through_accessibility() {
+    let mut rt = runtime("mac-labs");
+    assert!(!rt.state.settings.labs.live_text_no_fade);
+    let row = node(&rt, "lab-live-text-no-fade");
+    assert_eq!(row["role"], "switch");
+    assert_eq!(name(&row), "Live text without fades");
+    assert!(!states(&row).contains(&"checked"));
+
+    assert!(rt.accessibility_action("lab-live-text-no-fade", Action::Click, None));
+    settle(&mut rt);
+    assert!(rt.state.settings.labs.live_text_no_fade);
+    assert!(states(&node(&rt, "lab-live-text-no-fade")).contains(&"checked"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn voice_remote_lab_switch_is_off_by_default_and_flips_through_accessibility() {
     let mut rt = runtime("mac-labs");
     assert!(!rt.state.settings.labs.voice_remote);

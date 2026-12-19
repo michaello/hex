@@ -7,6 +7,8 @@
 pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Live text", ["Tekst na żywo", "实时文字", "ライブテキスト", "Live-Text", "Texto en vivo", "Текст наживо"]),
     ("Faster live text", ["Szybszy tekst na żywo", "更快的实时文字", "高速ライブテキスト", "Schnellerer Live-Text", "Texto en vivo más rápido", "Швидший текст наживо"]),
+    ("Live text without fades", ["Tekst na żywo bez zanikania", "实时文字无淡入淡出", "フェードなしのライブテキスト", "Live-Text ohne Überblendung", "Texto en vivo sin fundidos", "Текст наживо без згасання"]),
+    ("Show each word at full brightness as soon as it appears while you dictate", ["Podczas dyktowania wyświetlaj każde słowo od razu z pełną jasnością", "听写时，每个词一出现就以完整亮度显示", "音声入力中に各単語を最初から通常の明るさで表示します", "Zeige beim Diktieren jedes Wort sofort in voller Helligkeit an", "Muestra cada palabra con el brillo máximo en cuanto aparece al dictar", "Під час диктування відразу показувати кожне слово з повною яскравістю"]),
     ("Stop phrase", ["Fraza stop", "停止短语", "停止フレーズ", "Stopp-Phrase", "Frase de parada", "Фраза зупинки"]),
     ("Hold through other keys", ["Trzymanie mimo innych klawiszy", "其他按键不再中断长按", "他のキーでも長押しを続ける", "Halten trotz anderer Tasten", "Mantener pese a otras teclas", "Утримання попри інші клавіші"]),
     ("Live typing", ["Pisanie na żywo", "实时输入", "ライブ入力", "Live-Tippen", "Escritura en vivo", "Живе введення"]),

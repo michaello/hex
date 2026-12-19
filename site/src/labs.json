@@ -27,6 +27,17 @@
       "title": "Faster live text"
     },
     {
+      "added": "2026-12-19",
+      "group": "dictation",
+      "groupTitle": "Dictation",
+      "id": "live-text-no-fade",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Show each word at full brightness as soon as it appears while you dictate",
+      "title": "Live text without fades"
+    },
+    {
       "added": "2026-11-07",
       "group": "dictation",
       "groupTitle": "Dictation",

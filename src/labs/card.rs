@@ -11,6 +11,7 @@ impl Feature {
             Self::VoiceFilter => "Voice Filter",
             Self::LiveText => "Live text",
             Self::FasterLiveText => "Faster live text",
+            Self::LiveTextNoFade => "Live text without fades",
             Self::LiveTyping => "Live typing",
             Self::CompositorShortcuts => "Compositor shortcuts",
             Self::TerminalPaste => "Terminal paste",
@@ -149,6 +150,9 @@ impl Feature {
             }
             Self::FasterLiveText => {
                 "Show live words sooner, and paste text from the same shorter lookahead, at a little more GPU work"
+            }
+            Self::LiveTextNoFade => {
+                "Show each word at full brightness as soon as it appears while you dictate"
             }
             Self::CompositorShortcuts => {
                 "On Wayland desktops that offer it, such as Hyprland, the desktop binds the exact keys you record, without a config edit"

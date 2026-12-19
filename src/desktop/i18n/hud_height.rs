@@ -29,6 +29,11 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
         "When recording starts, the waveform grows and pulses blue for half a second",
         "Au début de l’enregistrement, la forme d’onde s’agrandit et pulse en bleu pendant une demi-seconde",
     ),
+    ("Live text without fades", "Texte en direct sans fondu"),
+    (
+        "Show each word at full brightness as soon as it appears while you dictate",
+        "Pendant la dictée, afficher chaque mot à pleine luminosité dès son apparition",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -69,6 +74,11 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
         "When recording starts, the waveform grows and pulses blue for half a second",
         "Ao iniciar a gravação, a forma de onda aumenta e pulsa em azul por meio segundo",
     ),
+    ("Live text without fades", "Texto ao vivo sem esmaecimento"),
+    (
+        "Show each word at full brightness as soon as it appears while you dictate",
+        "Durante o ditado, mostrar cada palavra com brilho total assim que aparecer",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -105,6 +115,14 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     (
         "When recording starts, the waveform grows and pulses blue for half a second",
         "В начале записи звуковая волна увеличивается и полсекунды пульсирует синим",
+    ),
+    (
+        "Live text without fades",
+        "Текст в реальном времени без затухания",
+    ),
+    (
+        "Show each word at full brightness as soon as it appears while you dictate",
+        "Во время диктовки сразу показывать каждое слово с полной яркостью",
     ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
@@ -147,6 +165,11 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
         "When recording starts, the waveform grows and pulses blue for half a second",
         "A felvétel kezdetekor a hullámforma megnő, és fél másodpercig kéken pulzál",
     ),
+    ("Live text without fades", "Élő szöveg halványítás nélkül"),
+    (
+        "Show each word at full brightness as soon as it appears while you dictate",
+        "Diktálás közben minden szó azonnal teljes fényerővel jelenik meg",
+    ),
     ("Liquid Glass HUD", "Liquid Glass kijelző"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -183,6 +206,14 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     (
         "When recording starts, the waveform grows and pulses blue for half a second",
         "Kayıt başladığında dalga biçimi büyür ve yarım saniye boyunca mavi renkte yanıp söner",
+    ),
+    (
+        "Live text without fades",
+        "Solma efekti olmadan canlı metin",
+    ),
+    (
+        "Show each word at full brightness as soon as it appears while you dictate",
+        "Dikte sırasında her sözcüğü görünür görünmez tam parlaklıkta göster",
     ),
     ("Liquid Glass HUD", "Liquid Glass gösterge"),
     (

@@ -14,6 +14,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::VoiceFilter => "lab-voice-filter",
         Feature::LiveText => "lab-live-text",
         Feature::FasterLiveText => "lab-faster-live-text",
+        Feature::LiveTextNoFade => "lab-live-text-no-fade",
         Feature::LiveTyping => "lab-live-typing",
         Feature::CompositorShortcuts => "lab-compositor-shortcuts",
         Feature::TerminalPaste => "lab-terminal-paste",

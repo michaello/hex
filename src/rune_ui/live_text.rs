@@ -230,6 +230,10 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
     let _ = LIVE.set(overlay.clone());
     let _ = PLACE.set(place);
     crate::dictation::live_text::watch(move |partial| {
+        let no_fade = crate::labs::live_text_no_fade();
+        if no_fade && partial.is_some_and(is_blank) {
+            return;
+        }
         let partial = partial.filter(|partial| !is_blank(partial));
         let Some(Partial { stable, tentative }) = partial.cloned() else {
             // Nothing was published since the last end and no notice is up:
@@ -246,9 +250,11 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
                 if plate.should_hide() && plate.shown {
                     // Hidden from the same queue that shows it, so a recording
                     // that ends as its plate appears never leaves it showing.
-                    // Its last words stay while it fades (macOS and Windows);
-                    // the next appearance replaces them first.
-                    handle.fade_out(FADE);
+                    if no_fade {
+                        handle.hide();
+                    } else {
+                        handle.fade_out(FADE);
+                    }
                     plate.mark_shown(false);
                 }
             });
@@ -457,6 +463,14 @@ fn view(plate_state: &Plate, cx: &mut Cx<Plate>) -> El {
     }
     if plate_state.stable.trim().is_empty() && plate_state.tentative.trim().is_empty() {
         return root;
+    }
+    if crate::labs::live_text_no_fade() {
+        let line = text(format!("{}{}", plate_state.stable, plate_state.tentative))
+            .key("line")
+            .truncate_head()
+            .font(p.k.ty.ui)
+            .color(p.text());
+        return root.child(plate(&p, line));
     }
     // The newest words stay in view: the start gives way with "…".
     let stable = text(plate_state.stable.trim().to_owned())
