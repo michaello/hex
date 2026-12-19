@@ -38,6 +38,12 @@ impl Controls {
         }
     }
 
+    pub(super) fn extension(self, progress: f32) -> f32 {
+        let buttons = u8::from(self.glass) + u8::from(self.cancel);
+        let badge = if self.paste_only { BADGE_SPACE } else { 0.0 };
+        badge + SINGLE_WING * f32::from(buttons) * progress.max(0.0)
+    }
+
     pub(super) fn enabled(self) -> bool {
         self.glass || self.cancel
     }
@@ -288,14 +294,7 @@ impl WingGeom {
         hovered: bool,
     ) -> Self {
         let pose = &frame.pose;
-        let wing = SINGLE_WING * (u8::from(controls.glass) + u8::from(controls.cancel)) as f32;
-        let t = progress.max(0.0);
-        let badge_space = if controls.paste_only {
-            BADGE_SPACE
-        } else {
-            0.0
-        };
-        let right_ext = badge_space + wing * t;
+        let right_ext = controls.extension(progress);
 
         let fit = layout.fit.max(0.01);
         let scale = pose.scale.max(0.001) * fit;
@@ -308,7 +307,7 @@ impl WingGeom {
         }
         let pill_dx = right_ext * 0.5;
         let pill_cx = win_cx + base_cx + pill_dx * scale;
-        let pill_cy = win_cy + layout.center[1];
+        let pill_cy = win_cy + layout.center[1] + frame.start_offset;
 
         let pill_w = (pose.width + right_ext) * scale;
         let pill_h = pose.height * scale;
@@ -325,7 +324,7 @@ impl WingGeom {
         let btn = BTN_SIZE * scale;
         let inset = BTN_END_INSET * scale;
         let btn_y = pill_cy - btn * 0.5;
-        let action_btn = (controls.enabled() && t > 0.02).then(|| {
+        let action_btn = (controls.enabled() && progress > 0.02).then(|| {
             let lock_x = pill_x + pill_w - inset - btn;
             [lock_x, btn_y, btn, btn]
         });
@@ -333,8 +332,12 @@ impl WingGeom {
         // Tight 8 pt halo around the pill while unhovered; once hovered, spans
         // the full target right-wing extent so moving toward Lock / Submit
         // mid-animation never drops hover.
-        let target_right_ext = if hovered { wing } else { 0.0 };
-        let extra_right = (target_right_ext - wing * t).max(0.0) * scale;
+        let target_right_ext = if hovered {
+            controls.extension(1.0)
+        } else {
+            0.0
+        };
+        let extra_right = (target_right_ext - right_ext).max(0.0) * scale;
         let min_x = (pill_x - HOVER_HALO).max(0.0);
         let max_x = (pill_x + pill_w + extra_right + HOVER_HALO).min(WINDOW.0);
         let min_y = (pill_y - HOVER_HALO).max(0.0);
@@ -673,6 +676,8 @@ mod tests {
 
     fn sample_frame() -> DotFrame {
         DotFrame {
+            start_glow: 0.0,
+            start_offset: 0.0,
             pose: Pose {
                 width: 112.0,
                 height: 26.0,

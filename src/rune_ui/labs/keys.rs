@@ -115,6 +115,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::DictationMenu => "lab-dictation-menu",
         Feature::LiquidGlassHud => "lab-liquid-glass-hud",
         Feature::HudCancel => "lab-hud-cancel",
+        Feature::HudStartCue => "lab-hud-start-cue",
         Feature::VoiceRemote => "lab-voice-remote",
         Feature::MeetingRadar => "lab-meeting-radar",
         Feature::MeetingShortcut => "lab-meeting-shortcut",

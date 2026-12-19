@@ -95,6 +95,7 @@ const fn dev(name: &'static str, kind: Kind, about: &'static str) -> Key {
 
 const UNIT: Kind = Kind::Number { min: 0.0, max: 1.0 };
 const HUD_CANCEL: &str = "Labs: show a Cancel button on the dictation indicator to discard a recording without pasting or sending text (macOS)";
+const HUD_START_CUE: &str = "Labs: enlarge the dictation waveform and pulse it blue for half a second when recording starts (macOS)";
 const MODEL_CHANGE: &str = "change the transcription model with `hex model use`";
 
 pub(super) const KEYS: &[Key] = &[
@@ -902,6 +903,7 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: give the dictation HUD and Hex's other floating panels one smoked Liquid Glass shell with a hairline edge, show the HUD at once when recording starts, and add a hover control that locks a held dictation hands-free and submits it once locked; processing stays stock (macOS)",
     ),
     key("labs.hud_cancel", Kind::Bool, HUD_CANCEL),
+    key("labs.hud_start_cue", Kind::Bool, HUD_START_CUE),
     key(
         "labs.classic_indicator",
         Kind::Bool,

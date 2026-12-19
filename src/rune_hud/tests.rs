@@ -249,6 +249,14 @@ fn rune_hud_frames() {
     let backdrop = backdrop(&screen, &placed);
     let mut model = IndicatorModel::new(tuning, start);
     model.set_island(layout.island);
+    // A short recording-only render uses the same first-meter path as the overlay.
+    #[cfg(target_os = "macos")]
+    let frames = if std::env::var_os("HEX_HUD_START_CUE").is_some() {
+        start_frames(tuning, layout, start, false)
+    } else {
+        schedule(&mut model, start)
+    };
+    #[cfg(not(target_os = "macos"))]
     let frames = schedule(&mut model, start);
 
     let instance =
@@ -943,6 +951,8 @@ fn hud(shown: bool) -> Hud {
         in_classic: false,
         #[cfg(target_os = "macos")]
         was_classic: false,
+        #[cfg(target_os = "macos")]
+        cue: Default::default(),
         drawn: None,
         layout: Layout::default(),
         position: IndicatorPosition::Top,
@@ -1182,6 +1192,93 @@ fn a_frame_drawn_since_the_last_poll_keeps_the_timer_armed() {
     hud.last_drawn = Some(Instant::now() - RESHOW_AFTER - Duration::from_millis(1));
     windows_pacing::poll(&mut hud, 0.0, &mut rune::Tx::default());
     assert!(!hud.armed, "no frame since the last poll, and a stale one");
+}
+
+#[cfg(target_os = "macos")]
+fn start_frames(tuning: Tuning, layout: Layout, start: Instant, reduce: bool) -> Vec<DotFrame> {
+    let _reset = ResetLiquidGlassLab;
+    crate::labs::apply(&crate::app_settings::LabsSettings {
+        hud_start_cue: true,
+        ..Default::default()
+    });
+    let mut hud = hud(true);
+    hud.model = IndicatorModel::new(tuning, start);
+    hud.layout = layout;
+    hud.model.set_island(layout.island);
+    hud.reduce = reduce;
+    hud.handle(HudEvent::Started);
+    let controls = hover_lock::Controls::for_hud(&hud);
+    (0..=60)
+        .map(|n| {
+            let t = n as f32 / 60.0;
+            let rms = 10_f32.powf(dot_scope::demo_loudness(t) / 20.0);
+            hud.handle(HudEvent::Meter {
+                average: rms,
+                peak: rms,
+            });
+            hud.step_waveform(start + Duration::from_secs_f32(t), 1.0 / 60.0, controls);
+            hud.drawn.take().unwrap()
+        })
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn recording_start_cue_peaks_once_and_returns_to_the_normal_waveform() {
+    let tuning = Tuning::default();
+    let frames = start_frames(tuning, Layout::default(), Instant::now(), false);
+    let peak = &frames[10];
+    assert_eq!(peak.pose.scale, 2.0);
+    assert!((peak.pose.width * peak.pose.scale - tuning.width * 2.0).abs() < 0.01);
+    assert_eq!(peak.start_offset, tuning.height * 0.5);
+    assert_eq!(peak.start_glow, 1.0);
+    assert!(frames[20].pose.scale > frames[25].pose.scale);
+    for frame in &frames[30..] {
+        assert_eq!(frame.start_glow, 0.0);
+        assert_eq!(frame.start_offset, 0.0);
+        assert!((frame.pose.scale - 1.0).abs() < 0.001);
+    }
+    let reduced = start_frames(tuning, Layout::default(), Instant::now(), true);
+    assert!(
+        reduced
+            .iter()
+            .all(|frame| frame.pose.scale == 1.0 && frame.start_offset == 0.0)
+    );
+    assert_eq!(reduced[10].start_glow, 1.0);
+    assert_eq!(reduced[30].start_glow, 0.0);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn recording_start_cue_waits_for_audio_and_cannot_survive_cancel_or_submit() {
+    let _reset = ResetLiquidGlassLab;
+    let mut hud = hud(true);
+    let controls = hover_lock::Controls::default();
+    let now = Instant::now();
+    let meter = HudEvent::Meter {
+        average: 0.0,
+        peak: 0.0,
+    };
+    for enabled in [false, true] {
+        crate::labs::apply(&crate::app_settings::LabsSettings {
+            hud_start_cue: enabled,
+            ..Default::default()
+        });
+        for end in [HudEvent::Cancelled, HudEvent::Submitted { job_id: 1 }] {
+            hud.handle(HudEvent::Started);
+            hud.step_waveform(now, 0.016, controls);
+            hud.step_waveform(now + Duration::from_millis(150), 0.016, controls);
+            assert_eq!(hud.drawn.as_ref().unwrap().start_glow, 0.0);
+            hud.handle(meter.clone());
+            hud.step_waveform(now + Duration::from_secs(2), 0.016, controls);
+            hud.step_waveform(now + Duration::from_millis(2150), 0.016, controls);
+            assert_eq!(hud.drawn.as_ref().unwrap().start_glow > 0.0, enabled);
+            hud.handle(end);
+            hud.handle(meter.clone());
+            hud.step_waveform(now + Duration::from_millis(2200), 0.016, controls);
+            assert_eq!(hud.drawn.as_ref().unwrap().start_glow, 0.0);
+        }
+    }
 }
 
 struct ResetLiquidGlassLab;

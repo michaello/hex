@@ -17,6 +17,8 @@ mod dock;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod dot_scope;
 mod hover_lock;
+#[cfg(target_os = "macos")]
+mod start_cue;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) use hover_lock::pointer_over_hud;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -356,6 +358,8 @@ pub(crate) struct Hud {
     in_classic: bool,
     #[cfg(target_os = "macos")]
     was_classic: bool,
+    #[cfg(target_os = "macos")]
+    cue: start_cue::Cue,
     drawn: Option<DotFrame>,
     /// Where the plate sits in the window (macOS placements).
     layout: Layout,
@@ -481,6 +485,8 @@ impl Hud {
     }
 
     fn handle(&mut self, event: HudEvent) {
+        #[cfg(target_os = "macos")]
+        self.cue.observe(&event);
         let starts = matches!(&event, HudEvent::Started);
         let meter = matches!(&event, HudEvent::Meter { .. });
         // A capture's start (or dot-scope change) sends the display and
@@ -865,6 +871,8 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) -> HudSender {
             in_classic: false,
             #[cfg(target_os = "macos")]
             was_classic: false,
+            #[cfg(target_os = "macos")]
+            cue: Default::default(),
             drawn: None,
             layout: Layout::default(),
             position: IndicatorPosition::Top,
@@ -958,7 +966,7 @@ pub(crate) struct DotUniforms {
     /// (Labs › Liquid Glass HUD).
     glass: [f32; 4],
     /// A plate widened by hover Lock -> Submit: where the dots' own plate
-    /// sits from the pill's middle (pt) and its half width; zero otherwise.
+    /// sits from the pill's middle (pt), its half width and the start glow.
     wing: [f32; 4],
 }
 
@@ -1000,6 +1008,7 @@ impl DotUniforms {
         let pill_dx = if widened { right_ext * 0.5 } else { 0.0 };
         let scale = pose.scale.max(0.001) * layout.fit.max(0.01);
         let mut center = layout.center;
+        center[1] += frame.start_offset;
         if layout.anchor_left {
             center[0] += pose.width * layout.fit / 2.0;
         }
@@ -1062,9 +1071,9 @@ impl DotUniforms {
                 [0.0; 4]
             },
             wing: if widened {
-                [-pill_dx, pose.width * 0.5, 0.0, 0.0]
+                [-pill_dx, pose.width * 0.5, frame.start_glow, 0.0]
             } else {
-                [0.0; 4]
+                [0.0, 0.0, frame.start_glow, 0.0]
             },
         }
     }
@@ -1314,9 +1323,7 @@ impl Compositor<Hud> for HudCompositor {
                 let hud = &mut f.rt.state;
                 hud.reduce = reduce;
                 let now = Instant::now();
-                if hud.model.active() {
-                    hud.drawn = Some(hud.model.step(now, f.dt as f32, reduce));
-                }
+                hud.step_waveform(now, f.dt as f32, controls);
                 let active = hud.model.active();
                 hud.animating.store(active, Ordering::Release);
                 if !active {
@@ -1337,15 +1344,13 @@ impl Compositor<Hud> for HudCompositor {
             hud.reduce = reduce;
             let now = Instant::now();
             let dt = f.dt as f32;
-            if hud.model.active() {
-                hud.drawn = Some(hud.model.step_with_start(now, dt, reduce, glass_hud));
-            }
             let can_hover = hud.can_hover_lock();
             let was_hovered = hud.hover.hovered;
             let hover_was_active = hud.hover.ui_visible();
             let hover_step_changed =
                 hud.hover
                     .step_spring(can_hover, dt, reduce, hud.this.as_ref());
+            hud.step_waveform(now, dt, controls);
             let hover_is_active = hud.hover.ui_visible();
             let active = hud.model.active() || hud.hover.animating();
             hud.animating.store(active, Ordering::Release);

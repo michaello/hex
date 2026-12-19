@@ -1058,6 +1058,17 @@
       "title": "Cancel dictation"
     },
     {
+      "added": "2026-12-19",
+      "group": "dictation",
+      "groupTitle": "Dictation",
+      "id": "hud-start-cue",
+      "oses": [
+        "macos"
+      ],
+      "summary": "When recording starts, the waveform grows and pulses blue for half a second",
+      "title": "Recording start cue"
+    },
+    {
       "added": "2026-12-02",
       "group": "meetings",
       "groupTitle": "Meetings",

@@ -193,6 +193,9 @@ impl HudState {
 /// One Dot scope frame: the plate's pose and every dot's light.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DotFrame {
+    /// One-shot recording cue intensity and vertical offset in window points.
+    pub start_glow: f32,
+    pub start_offset: f32,
     pub pose: Pose,
     pub tuning: Tuning,
     pub columns: usize,
@@ -346,6 +349,8 @@ impl IndicatorModel {
     /// The frame as it stands, without advancing.
     pub fn frame(&self) -> DotFrame {
         DotFrame {
+            start_glow: 0.0,
+            start_offset: 0.0,
             pose: self.scope.pose(),
             tuning: self.scope.tuning(),
             columns: self.scope.columns(),

@@ -90,6 +90,8 @@ fn for_target(result: vec4f) -> vec4f {
 
 // Each dot's (brightness, freshness) arrives as normalized u16s, row by row;
 // the plate, glow, and dot shapes follow the t422 prototype's look A.
+const HUD_BLUE = vec3f(0.12, 0.58, 1.0);
+
 struct DotUniforms {
     resolution: vec2f,
     backing_scale: f32,
@@ -129,7 +131,7 @@ struct DotUniforms {
     // (Labs › Liquid Glass HUD).
     glass: vec4f,
     // Hover Lock -> Submit's widened pill: the dots' own plate middle from the
-    // pill's (pt) and its half width; zero when not widened.
+    // pill's (pt), its half width and the recording start glow.
     wing: vec4f,
 }
 
@@ -344,6 +346,17 @@ fn dot_scope_fragment(in: Varyings) -> @location(0) vec4f {
             let lit = 0.035 + 0.5 * glint_k * pow(top, 1.7) + 0.02 * bottom;
             composite(&result, vec3f(0.95, 0.97, 1.0), rim_k * lit * line);
         }
+    }
+
+    // A short blue rim and diffuse halo outside the recording plate.
+    // Distances in window points keep the glow soft at both sizes.
+    if (!dots_only && !in_island && u.wing.z > 0.0) {
+        let d = distance * scale;
+        let halo = exp2(-max(0.0, d) * max(0.0, d) / 55.0) * (1.0 - shape);
+        let rim = exp2(-d * d / 1.8);
+        let edge = min(min(position.x, u.resolution.x - position.x), min(position.y, u.resolution.y - position.y));
+        let fade = sstep(0.0, 5.0 * u.backing_scale, edge);
+        composite(&result, HUD_BLUE, u.wing.z * fade * (0.34 * halo + 0.54 * rim));
     }
 
     // The dots keep their own plate while hover Lock -> Submit widens the pill.
@@ -651,8 +664,7 @@ fn classic_indicator_fragment(in: Varyings) -> @location(0) vec4f {
         if (index == 0) {
             leading_processing = post_processing * capturing;
         }
-        let queued_blue = vec3f(0.12, 0.58, 1.0);
-        let dot_color = mix(queued_blue, violet_accent, leading_processing);
+        let dot_color = mix(HUD_BLUE, violet_accent, leading_processing);
         composite(&result, dot_color, dot_coverage * select(0.52, 0.92, index == 0));
     }
 

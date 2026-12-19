@@ -508,6 +508,22 @@ fn hud_cancel_lab_switch_is_off_by_default_and_flips_through_accessibility() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn hud_start_cue_lab_switch_is_off_by_default_and_flips_through_accessibility() {
+    let mut rt = runtime("mac-labs");
+    assert!(!rt.state.settings.labs.hud_start_cue);
+    let row = node(&rt, "lab-hud-start-cue");
+    assert_eq!(row["role"], "switch");
+    assert_eq!(name(&row), "Recording start cue");
+    assert!(!states(&row).contains(&"checked"));
+
+    assert!(rt.accessibility_action("lab-hud-start-cue", Action::Click, None));
+    settle(&mut rt);
+    assert!(rt.state.settings.labs.hud_start_cue);
+    assert!(states(&node(&rt, "lab-hud-start-cue")).contains(&"checked"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn voice_remote_lab_switch_is_off_by_default_and_flips_through_accessibility() {
     let mut rt = runtime("mac-labs");
     assert!(!rt.state.settings.labs.voice_remote);

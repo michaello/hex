@@ -335,6 +335,8 @@ pub struct LabsSettings {
     pub liquid_glass_hud: bool,
     /// Show Cancel on the dictation indicator while recording (macOS).
     pub hud_cancel: bool,
+    /// Enlarge the waveform with a blue pulse when recording starts (macOS).
+    pub hud_start_cue: bool,
     /// The dictation HUD draws Hex's classic slim red recording bar and
     /// processing orb instead of Dot scope (Labs › Classic indicator).
     pub classic_indicator: bool,
@@ -800,6 +802,7 @@ impl Default for LabsSettings {
             indicator_follows_mouse: false,
             liquid_glass_hud: false,
             hud_cancel: false,
+            hud_start_cue: false,
             classic_indicator: false,
             rise_and_fall_sounds: false,
             voice_isolation: false,

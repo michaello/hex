@@ -499,6 +499,12 @@ pub fn hud_cancel() -> bool {
     feature_on(Feature::HudCancel)
 }
 
+/// Pulse the dictation waveform as recording starts.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn hud_start_cue() -> bool {
+    feature_on(Feature::HudStartCue)
+}
+
 /// Labs › Classic indicator: the dictation HUD draws Hex's classic slim red
 /// recording bar and processing orb instead of Dot scope (every OS; read at
 /// HUD placement, hover-lock gating, event handling, and frame rendering).

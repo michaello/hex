@@ -24,6 +24,11 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
         "Show a Cancel button when you hover over the dictation indicator",
         "Afficher le bouton Annuler au survol de l’indicateur de dictée",
     ),
+    ("Recording start cue", "Signal de début d’enregistrement"),
+    (
+        "When recording starts, the waveform grows and pulses blue for half a second",
+        "Au début de l’enregistrement, la forme d’onde s’agrandit et pulse en bleu pendant une demi-seconde",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -59,6 +64,11 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
         "Show a Cancel button when you hover over the dictation indicator",
         "Mostrar o botão Cancelar ao passar o ponteiro sobre o indicador de ditado",
     ),
+    ("Recording start cue", "Sinal de início da gravação"),
+    (
+        "When recording starts, the waveform grows and pulses blue for half a second",
+        "Ao iniciar a gravação, a forma de onda aumenta e pulsa em azul por meio segundo",
+    ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -90,6 +100,11 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     (
         "Show a Cancel button when you hover over the dictation indicator",
         "Показывать кнопку «Отменить» при наведении указателя на индикатор диктовки",
+    ),
+    ("Recording start cue", "Сигнал начала записи"),
+    (
+        "When recording starts, the waveform grows and pulses blue for half a second",
+        "В начале записи звуковая волна увеличивается и полсекунды пульсирует синим",
     ),
     ("Liquid Glass HUD", "HUD Liquid Glass"),
     (
@@ -127,6 +142,11 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
         "Show a Cancel button when you hover over the dictation indicator",
         "A Mégse gomb megjelenítése, amikor a mutató a diktálásjelző fölé kerül",
     ),
+    ("Recording start cue", "Felvétel kezdetének jelzése"),
+    (
+        "When recording starts, the waveform grows and pulses blue for half a second",
+        "A felvétel kezdetekor a hullámforma megnő, és fél másodpercig kéken pulzál",
+    ),
     ("Liquid Glass HUD", "Liquid Glass kijelző"),
     (
         "Give the dictation HUD and Hex's floating panels a smoked Liquid Glass shell, and a hover button to lock or finish dictation",
@@ -158,6 +178,11 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     (
         "Show a Cancel button when you hover over the dictation indicator",
         "İşaretçiyi dikte göstergesinin üzerine getirdiğinizde İptal düğmesini göster",
+    ),
+    ("Recording start cue", "Kayıt başlangıcı işareti"),
+    (
+        "When recording starts, the waveform grows and pulses blue for half a second",
+        "Kayıt başladığında dalga biçimi büyür ve yarım saniye boyunca mavi renkte yanıp söner",
     ),
     ("Liquid Glass HUD", "Liquid Glass gösterge"),
     (

@@ -167,6 +167,11 @@ static LIVE: std::sync::OnceLock<rune::OverlayHandle<Plate>> = std::sync::OnceLo
 /// without deciding visibility outside the overlay's queue.
 static WORDS: AtomicBool = AtomicBool::new(false);
 
+#[cfg(target_os = "macos")]
+pub(crate) fn has_words() -> bool {
+    WORDS.load(Ordering::Acquire)
+}
+
 /// Where the plate goes, kept for a failure notice that appears after
 /// installation.
 static PLACE: OnceLock<Place> = OnceLock::new();
