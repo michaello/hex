@@ -112,8 +112,9 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
                 standalone: false,
             } => (PasteMode::Continue, false),
         };
-        // A posting refusal means no keystroke can land, so say so before
-        // another app is brought forward (macOS 27.3's keystroke grant).
+        // Check before bringing another app forward. Tests inject a simulated
+        // paste callback that never posts keys and models its own failures.
+        #[cfg(not(test))]
         if !matches!(mode, PasteMode::CopyOnly) {
             crate::paste::ensure_keystroke_access().map_err(|error| error.to_string())?;
         }
