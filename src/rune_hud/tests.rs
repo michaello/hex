@@ -83,9 +83,17 @@ fn the_ears_grow_from_the_housing_to_the_menu_bar() {
     assert_eq!(island_shape(unmeasured, &revealed(1.0))[1], 32.0);
 }
 
-/// The macOS HUD's window, which the captures use on every OS so they line
+/// The original HUD window, which the captures use on every OS so they line
 /// up with the Metal reference frames.
 const CAPTURE_DOT_WINDOW: (f32, f32) = (320.0, 128.0);
+
+fn capture_window() -> (f32, f32) {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("HEX_HUD_START_CUE").is_some() {
+        return WINDOW;
+    }
+    CAPTURE_DOT_WINDOW
+}
 
 /// A dictation, as the listener reports it, at 60 fps: HUD Lab's synthetic
 /// voice for 3 s, then transcribing, processing, and done.
@@ -167,7 +175,7 @@ fn place_on(
     screen: &crate::rune_hud::hud_placement::Screen,
     tuning: Tuning,
 ) -> crate::rune_hud::hud_placement::Placed {
-    let (width, height) = CAPTURE_DOT_WINDOW;
+    let (width, height) = capture_window();
     let content = crate::rune_hud::hud_placement::Content {
         window: (f64::from(width), f64::from(height)),
         plate: (f64::from(width) - 24.0, f64::from(dot_scope::PLATE_HEIGHT)),
@@ -285,7 +293,7 @@ fn rune_hud_frames() {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let gpu = Painter::new(&device, format);
     let scale = 2.0;
-    let window = CAPTURE_DOT_WINDOW;
+    let window = capture_window();
     let size = ((window.0 * scale) as u32, (window.1 * scale) as u32);
     let extent = wgpu::Extent3d {
         width: size.0,
@@ -1228,9 +1236,10 @@ fn recording_start_cue_peaks_once_and_returns_to_the_normal_waveform() {
     let tuning = Tuning::default();
     let frames = start_frames(tuning, Layout::default(), Instant::now(), false);
     let peak = &frames[10];
-    assert_eq!(peak.pose.scale, 2.0);
-    assert!((peak.pose.width * peak.pose.scale - tuning.width * 2.0).abs() < 0.01);
-    assert_eq!(peak.start_offset, tuning.height * 0.5);
+    assert_eq!(peak.pose.scale, 3.0);
+    assert!((peak.pose.width * peak.pose.scale - tuning.width * 3.0).abs() < 0.01);
+    assert_eq!(peak.pose.height * peak.pose.scale, tuning.height * 3.0);
+    assert_eq!(peak.start_offset, tuning.height);
     assert_eq!(peak.start_glow, 1.0);
     assert!(frames[20].pose.scale > frames[25].pose.scale);
     for frame in &frames[30..] {

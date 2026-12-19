@@ -111,7 +111,9 @@ fn content(island_spread: f32) -> hud_placement::Content {
     let (width, height) = WINDOW;
     hud_placement::Content {
         window: (f64::from(width), f64::from(height)),
-        plate: (f64::from(width) - 24.0, f64::from(super::plate_height())),
+        // Extra room for the launch animation does not change where the
+        // resting pill docks or how closely it follows the pointer.
+        plate: (296.0, f64::from(super::plate_height())),
         island_spread: f64::from(island_spread),
     }
 }

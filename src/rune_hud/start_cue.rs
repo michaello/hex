@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 const DURATION: Duration = Duration::from_millis(500);
 const MARGIN: f32 = 8.0;
+const PEAK_SCALE: f32 = 3.0;
 
 #[derive(Default)]
 pub(super) enum Cue {
@@ -105,14 +106,14 @@ fn enlarge(
     let growth = if words {
         super::LIVE_TEXT_GAP - 1.0
     } else {
-        pose.height
+        (PEAK_SCALE - 1.0) * pose.height
     };
     let limit = ((x - MARGIN) / half)
         .min((WINDOW.0 - x - MARGIN) / (half + extra))
         .min(0.5 + (room - MARGIN) / pose.height)
         .min(1.0 + growth / pose.height)
         .max(1.0);
-    pose.scale = (pose.scale + (2.0 - pose.scale) * amount).min(limit);
+    pose.scale = (pose.scale + (PEAK_SCALE - pose.scale) * amount).min(limit);
     let offset = (pose.scale - 1.0).max(0.0) * pose.height * 0.5;
     frame.start_offset = if bottom { -offset } else { offset };
 }
@@ -123,6 +124,28 @@ mod tests {
     use crate::rune_hud::{
         DotUniforms, IndicatorModel, Target, dot_scope::Tuning, hover_lock::WingGeom,
     };
+
+    #[test]
+    fn full_cue_fits_with_the_paste_only_badge() {
+        let mut frame = IndicatorModel::new(Tuning::default(), Instant::now()).frame();
+        frame.start_glow = 1.0;
+        let controls = Controls {
+            paste_only: true,
+            ..Default::default()
+        };
+        let layout = Layout::default();
+        enlarge(
+            &mut frame,
+            layout,
+            IndicatorPosition::Top,
+            controls.extension(0.0),
+            false,
+        );
+        let [x, y, w, h] = WingGeom::compute(&frame, layout, controls, 0.0, false).pill_rect;
+        assert_eq!(frame.pose.scale, 3.0);
+        assert!(x >= MARGIN && x + w <= WINDOW.0 - MARGIN);
+        assert!(y >= MARGIN && y + h <= WINDOW.1 - MARGIN);
+    }
 
     #[test]
     fn cue_keeps_hover_buttons_aligned_and_clear_of_live_words() {

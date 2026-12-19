@@ -65,9 +65,9 @@ pub(crate) const TOP_OFFSET: f32 = 12.0;
 #[cfg(not(target_os = "macos"))]
 pub(crate) const BOTTOM_OFFSET: f32 = 24.0;
 /// The HUD window: room for Dot scope's widest plate and drop shadow, and
-/// on macOS for an island grown out of the widest notch.
+/// on macOS for the 3x recording cue, its clipboard and the blue halo.
 #[cfg(target_os = "macos")]
-pub(crate) const WINDOW: (f32, f32) = (320.0, 128.0);
+pub(crate) const WINDOW: (f32, f32) = (496.0, 176.0);
 #[cfg(not(target_os = "macos"))]
 pub(crate) const WINDOW: (f32, f32) = (304.0, 80.0);
 /// The notch's own bottom corner radius, which the island starts from.
